@@ -113,6 +113,7 @@ EXACT = {
 
     'tools/trace_evidence.py',
     'tests/trace-evidence/fixture.py',
+    'tests/trace-evidence/ppc_scalar_probe.py',
     'tests/trace-evidence/test_trace.py',
     'tools/observation_order.py',
     'tests/observation-order/test_order.py',

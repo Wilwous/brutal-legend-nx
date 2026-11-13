@@ -1,5 +1,12 @@
 # Research roadmap — title readiness evidence
 
+**T166–T185 update, 2026-11-14.** Xenia Edge reached its native ARM64 desktop
+window on Apple M1. Preserved logs reached Metal initialization and an ELF
+loader crash. A separate scalar PPC32 probe recorded and replayed six expected
+memory events. The private title has no confirmed emulator entry, and the T65
+startup capture remains unavailable. Original title execution in Horizon stays
+NO-GO. [Emulator measurements and PC alternative](research/mac-xbox-trace-acquisition.md).
+
 **T146–T165 update, 2026-11-06.** Checked lookup now controls native header
 field construction. Resource staging keeps a write freeze through incremental
 hash verification and transfers ownership under the existing checked Space.
