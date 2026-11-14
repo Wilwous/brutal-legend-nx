@@ -6,7 +6,7 @@
 from dataclasses import replace
 import unittest
 
-from edge_xex_probe import ACCESSES, DATA, END_PC, ENTRY, validate_accesses, validate_jit
+from edge_xex_probe import ACCESSES, DATA, END_PC, ENTRY, MISMATCH_PC, validate_accesses, validate_jit
 
 
 def sample_record(mismatch=False):
@@ -26,6 +26,8 @@ def sample_record(mismatch=False):
             operation = "load" if event.direction == "read" else "store"
             rows.append(f"{trace}scalar32 {operation} pc={pc:08X} tid=00000006 "
                         f"ea={event.address:08X} value={event.value:08X}")
+    if mismatch:
+        rows.append(f"{trace}{MISMATCH_PC:08X} 60000000 fixture")
     marker, status = ("MISMATCH", 1) if mismatch else ("PASS", 0)
     rows.extend((
         f"{header}(DbgPrint) T205_PPC_{marker}",
@@ -68,6 +70,18 @@ class ScalarOracle(unittest.TestCase):
             validate_jit(log.replace(" tid=00000006 ea=", " tid=00000007 ea=", 1), False, "a64")
         with self.assertRaises(ValueError):
             validate_jit(log.replace(f"pc={ACCESSES[0].pc:08X}", "pc=82010000", 1), False, "a64")
+
+    def test_trace_outside_guest_window(self):
+        lines = sample_record().splitlines()
+        trace = lines.pop(1)
+        for index in (0, len(lines)):
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                validate_jit("\n".join(lines[:index] + [trace] + lines[index:]), False, "a64")
+
+    def test_negative_branch_requires_target_instruction(self):
+        log = sample_record(True).replace(f"{MISMATCH_PC:08X} 60000000", "820100A8 60000000")
+        with self.assertRaises(ValueError):
+            validate_jit(log, True, "a64")
 
 
 if __name__ == "__main__":

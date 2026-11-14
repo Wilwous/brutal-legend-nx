@@ -27,9 +27,25 @@ if [[ $(git -C "$source_dir" rev-parse HEAD) != "$revision" ||
     printf 'Use a clean separate Edge checkout at %s with its pinned dependencies.\n' "$revision" >&2
     exit 2
 fi
+if [[ ! -d "$source_dir/.git" || -L "$source_dir/.git" ]]; then
+    printf 'The Edge source must be a standalone checkout with its own .git directory.\n' >&2
+    exit 2
+fi
+if [[ $(stat -f '%u' /dev/console) != "$(id -u)" ]] ||
+   ! launchctl print "gui/$(id -u)" >/dev/null 2>&1; then
+    printf 'Use Terminal in the active macOS desktop session.\n' >&2
+    exit 2
+fi
 python_bin=${EDGE_PYTHON:-python3}
 "$python_bin" -c 'import sys; assert sys.version_info >= (3, 10), "Python 3.10 or later required"'
 xcrun --sdk macosx --show-sdk-path
+clang_bin=$(xcrun --find clang)
+clangxx_bin=$(xcrun --find clang++)
+if ! xcrun --sdk macosx metal --version || ! xcrun --sdk macosx --find metallib; then
+    printf 'The selected Xcode toolchain needs its Metal component. See the pinned Edge macOS build instructions.\n' >&2
+    exit 2
+fi
+git -C "$source_dir" apply --check "$patch"
 mkdir "$output_arg"
 out=$(cd "$output_arg" && pwd -P)
 if [[ "$out/" == "$source_dir/"* || "$out/" == "$repo/"* ]]; then
@@ -42,9 +58,8 @@ exec > >(tee "$out/driver.log") 2>&1
 "$python_bin" -m venv "$out/venv"
 export PATH="$out/venv/bin:$PATH"
 export PYTHONDONTWRITEBYTECODE=1
-python -m pip install cmake==4.2.3 meson==1.9.2 ninja==1.13.0 Mako==1.3.10 PyYAML==6.0.3 packaging==25.0
-clang_bin=$(xcrun --find clang)
-clangxx_bin=$(xcrun --find clang++)
+python -m pip install cmake==4.2.3 meson==1.9.2 ninja==1.13.0 Mako==1.3.10 PyYAML==6.0.3 packaging==25.0 unicorn==2.1.4
+python -c 'import mako, packaging, yaml, unicorn; print("Unicorn", unicorn.__version__)'
 {
     sw_vers
     uname -m
@@ -52,6 +67,7 @@ clangxx_bin=$(xcrun --find clang++)
     git -C "$source_dir" submodule status --recursive
     "$clang_bin" --version
     xcrun --sdk macosx --show-sdk-version
+    xcrun --sdk macosx metal --version
     cmake --version
     meson --version
     ninja --version
@@ -64,10 +80,38 @@ mkdir "$out/edge-source"
 rsync -a --exclude='build/' --exclude='build-*/' --exclude='scratch/' \
     "$source_dir/" "$out/edge-source/"
 cd "$out/edge-source"
+# Use the upstream macOS dependency set and reuse initialized submodules.
+required_submodules=()
+while IFS= read -r path; do
+    if [[ "$path" != third_party/DirectXShaderCompiler ]]; then
+        required_submodules+=("$path")
+    fi
+done < <(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | cut -d ' ' -f 2-)
+if [[ ${#required_submodules[@]} == 0 ]]; then
+    printf 'Could not read the pinned submodule list.\n' >&2
+    exit 2
+fi
+git submodule update --init --checkout --depth=1 --jobs "${EDGE_BUILD_JOBS:-4}" -- "${required_submodules[@]}"
+git submodule update --init --checkout --recursive --depth=1 --jobs "${EDGE_BUILD_JOBS:-4}" -- third_party/wxWidgets
+git submodule status --recursive > "$out/submodules.log"
 git apply --check "$patch"
 git apply "$patch"
 python xenia-build.py slang
 python xenia-build.py msc
+python "$probe" generate "$PWD" "$out/fixtures"
+(
+    cd "$out/fixtures"
+    shasum -a 256 -c <<'HASHES'
+a81ab7abf96372d30159c41355884f39e98bd696ef30ef211f71aa3c5b0ac3ea  pass.xex
+243d7b2af80f153713e5a2a0c955647ef7928b17b8a4edb8c0115de8049de8a9  mismatch.xex
+HASHES
+    shasum -a 256 pass.xex mismatch.xex
+) | tee "$out/input-sha256.log"
+(
+    for case in pass mismatch; do
+        python "$probe" oracle "$out/fixtures/$case.xex" "$case"
+    done
+) | tee "$out/oracle.log"
 build="$out/build"
 cmake -S . -B "$build" -G 'Ninja Multi-Config' \
     -DCMAKE_C_COMPILER="$clang_bin" -DCMAKE_CXX_COMPILER="$clangxx_bin" \
@@ -90,18 +134,18 @@ app="$build/bin/macOS/Release/Xenia-edge.app"
 exe="$app/Contents/MacOS/Xenia-edge"
 {
     file "$exe"
+    test "$(lipo -archs "$exe")" = arm64
     shasum -a 256 "$exe"
     codesign --verify --deep --strict --verbose=2 "$app"
     otool -L "$exe"
 } > "$out/binary.log" 2>&1
-python "$probe" generate "$PWD" "$out/fixtures"
-shasum -a 256 "$out/fixtures/"*.xex > "$out/input-sha256.log"
 pcs=$(python "$probe" pcs)
 
 # Direct terminal launch keeps the actual child PID and an isolated cwd.
 # A separate watcher stops only this process after persisting guest exit.
 python - "$exe" "$out" "$pcs" <<'PY'
 from pathlib import Path
+import json
 import subprocess
 import sys
 import time
@@ -119,14 +163,24 @@ for case in ("pass", "mismatch"):
         "--cpu_trace_mask=3", "--log_level=3", "--flush_log=true",
         f"--log_lr_at_instruction={pcs}", str(base / "fixtures" / f"{case}.xex"),
     ]
+    start = time.monotonic()
+    stop = "host_exit"
     with (profile / "stdout.log").open("wb") as output:
         with subprocess.Popen(args, cwd=profile, stdout=output, stderr=output) as child:
-            exited = False
             try:
-                deadline = time.monotonic() + 30
-                while child.poll() is None and time.monotonic() < deadline:
-                    if logfile.is_file() and b"GuestScheduler: exited tid=" in logfile.read_bytes():
-                        exited = True
+                deadline = start + 30
+                while True:
+                    if logfile.is_file() and any(
+                        b"GuestScheduler: exited tid=" in line and b"'Main XThread (" in line
+                        for line in logfile.read_bytes().splitlines(keepends=True)
+                        if line.endswith(b"\n")
+                    ):
+                        stop = "main_guest_exit_logged"
+                        break
+                    if child.poll() is not None:
+                        break
+                    if time.monotonic() >= deadline:
+                        stop = "deadline"
                         break
                     time.sleep(0.05)
             finally:
@@ -137,12 +191,20 @@ for case in ("pass", "mismatch"):
                     except subprocess.TimeoutExpired:
                         child.kill()
                         child.wait()
-            print(f"{case}: guest exit persisted={exited}, host status={child.returncode}")
+            result = {"stop": stop, "host_returncode": child.returncode,
+                      "seconds": round(time.monotonic() - start, 3)}
+            (profile / "run.json").write_text(json.dumps(result) + "\n", encoding="utf-8")
+            print(f"{case}: {result}")
 PY
 (
     status=0
     for case in pass mismatch; do
-        python "$probe" verify "$out/$case/xenia.log" "$case" --jit a64 || status=1
+        if [[ -f "$out/$case/xenia.log" ]]; then
+            python "$probe" verify "$out/$case/xenia.log" "$case" --jit a64 || status=1
+        else
+            printf '%s: no Xenia log. See %s/%s/stdout.log and run.json.\n' "$case" "$out" "$case"
+            status=1
+        fi
     done
     exit "$status"
 ) 2>&1 | tee "$out/verifier.log"

@@ -125,7 +125,7 @@ def make_image(source, mismatch):
     return build(BASE, ENTRY, pages, imports=imports)
 
 
-def guest_result(log, mismatch):
+def guest_run(log, mismatch):
     marker, status = ("MISMATCH", 1) if mismatch else ("PASS", 0)
     pattern = (
         GUEST_LOG + rf"\(DbgPrint\) T205_PPC_{marker}\s*$"
@@ -143,15 +143,16 @@ def guest_result(log, mismatch):
         rf"GuestScheduler: created tid={thread_id:08X} 'Main XThread "
         rf"\({thread_handle:08X}\)'[^\n]* entry={ENTRY:08X}(?:\s|$)"
     )
-    if not re.search(creation, log[:result.start()], re.IGNORECASE):
+    started = re.search(creation, log[:result.start()], re.IGNORECASE)
+    if not started:
         raise ValueError("missing guest creation and entry milestone")
     if len(re.findall(GUEST_LOG + r"\(DbgPrint\) T205_PPC_\w+\s*$", log, re.MULTILINE)) != 1:
         raise ValueError("duplicate or contradictory guest marker")
-    return thread_id, thread_handle
+    return thread_id, thread_handle, started.end(), result.start()
 
 
 def validate_checkpoints(log, mismatch):
-    thread_id, thread_handle = guest_result(log, mismatch)
+    thread_id, thread_handle, _, _ = guest_run(log, mismatch)
     expected = ((0, 0), (INITIAL[0], 0), INITIAL, INITIAL, INITIAL,
                 (FINAL[0], INITIAL[1]), FINAL)
     if mismatch:
@@ -180,20 +181,22 @@ def validate_accesses(events, mismatch):
 
 
 def validate_jit(log, mismatch, arch):
-    thread_id, thread_handle = guest_result(log, mismatch)
+    thread_id, thread_handle, start, finish = guest_run(log, mismatch)
     last_pc = None
-    reached_end = False
     pcs = []
     events = []
-    for handle, line in TRACE.findall(log):
+    for row in TRACE.finditer(log):
+        handle, line = row.groups()
         if int(handle, 16) != thread_handle:
             continue
+        in_window = start <= row.start() < finish
         instruction = PC.match(line)
         if instruction:
             last_pc = int(instruction[1], 16)
-            if ENTRY <= last_pc <= END_PC:
+            if ENTRY <= last_pc <= END_PC or last_pc == MISMATCH_PC:
+                if not in_window:
+                    raise ValueError("probe instruction outside the guest window")
                 pcs.append(last_pc)
-            reached_end |= last_pc == END_PC
             continue
         scalar = SCALAR32.fullmatch(line.strip())
         if scalar:
@@ -201,8 +204,8 @@ def validate_jit(log, mismatch, arch):
             pc, tid, address, value = (int(part, 16) for part in
                                        (pc_text, tid_text, address_text, value_text))
             if DATA <= address < DATA + 8:
-                if arch != "a64" or pc != last_pc or tid != thread_id:
-                    raise ValueError("A64 scalar record disagrees with instruction or thread")
+                if not in_window or arch != "a64" or pc != last_pc or tid != thread_id:
+                    raise ValueError("A64 scalar record disagrees with window, instruction or thread")
                 direction = "read" if operation == "load" else "write"
                 events.append(Access(pc, address, 4, direction, value))
             continue
@@ -215,11 +218,14 @@ def validate_jit(log, mismatch, arch):
         if address >= DATA + 8 or address + width <= DATA:
             continue
         value = int(read_value or write_value, 16)
-        if arch == "a64":
-            raise ValueError("A64 target record lacks explicit PC and guest thread")
+        if not in_window or arch == "a64":
+            raise ValueError("target record outside window or missing explicit A64 identity")
         events.append(Access(last_pc, address, width, "read" if read_width else "write", value))
-    stop = ENTRY + (52 if mismatch else 108)
-    if pcs != list(range(ENTRY, stop, 4)) or reached_end == mismatch:
+    stop = ENTRY + 52 if mismatch else END_PC + 4
+    expected_pcs = list(range(ENTRY, stop, 4))
+    if mismatch:
+        expected_pcs.append(MISMATCH_PC)
+    if pcs != expected_pcs:
         raise ValueError("instruction trace is missing, reordered or outside the expected window")
     validate_accesses(events, mismatch)
 

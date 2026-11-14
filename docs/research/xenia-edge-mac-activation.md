@@ -1,0 +1,90 @@
+# Mac Xenia Edge trace activation, T206–T225
+
+## Environment and recovered evidence
+
+The available executor was Linux x86-64. The Apple Silicon filesystem,
+desktop session and private title checkpoint were unavailable. All work in
+this cycle was recovery, launcher verification or trace-validator validation.
+T205's Linux emulator logs preserve an earlier run and were reused as fixtures.
+
+The T205 Git bundle, four log and run receipts, two synthetic XEX hashes and
+Unicorn receipt matched their recorded checksums. The Xenia Edge patch
+applies to source revision `218284ca4e14aa8a12989ea67441d4a8216eaf5e`.
+The stock emulator previously ran the two controls to guest thread exit on
+Linux. The positive guest reached the success marker with code 0 and the
+negative guest reached the mismatch marker with code 1. The independently
+executed Unicorn 2.1.4 payloads again matched six target accesses for the
+positive case and two reads with no writes for the negative case. These
+are synthetic results.
+
+## Mac execution
+
+The [launcher](../../tests/trace-evidence/edge_mac_trace.sh) checks Apple
+Silicon and the active console GUI, verifies the pinned checkout and patch,
+and tests the selected macOS SDK, Clang and executable Metal compiler.
+The pinned Edge shader generator runs both `xcrun metal` and
+`xcrun metallib`. [Apple documents the Metal Toolchain component](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components).
+If that preflight fails, select an existing compatible Xcode installation
+with a per-command `DEVELOPER_DIR` or install the missing Xcode component.
+
+Use a clean standalone Edge checkout with its own Git metadata. The launcher
+copies the source and dependency caches, initializes the upstream macOS
+submodule set in the copy, and leaves CMake outputs in a new private run
+directory. An isolated Python environment supplies Meson 1.9.2, Ninja,
+Mako, PyYAML, packaging and Unicorn. The pinned Mesa-to-DXIL build requires
+Meson >=1.4 and Ninja. It uses Python for code generation.
+
+In the recovered Brütal Legend NX worktree, use the actual path to the
+retained Edge checkout and a fresh output directory:
+
+```sh
+bash tests/trace-evidence/edge_mac_trace.sh /path/to/edge /path/to/new-run
+```
+
+Choose Python 3.10+ with `EDGE_PYTHON` if needed. The launcher regenerates
+the two controls, verifies their T205 hashes, runs their exact payloads in
+Unicorn before building Edge, and records the source and tool versions.
+The build enables `XENIA_ENABLE_ITRACE` and `XENIA_ENABLE_DTRACE`, equivalent
+to `--enable-itrace` and `--enable-dtrace`. Its binary checks record arm64,
+SHA-256, signature and dynamic dependencies. The two guest runs use fresh
+profiles and wait for a complete main-thread exit line in the file log.
+`run.json` distinguishes a guest exit marker, a host exit, and a deadline.
+Each launch has a 30-second observation window plus child-process cleanup.
+A focused host test exercised both the receipt path and early host exit,
+including a partial exit line and an earlier unrelated thread exit.
+
+On the Mac, use `binary.log`, `oracle.log`, `verifier.log` and each
+control's `xenia.log` and `run.json`. Until they exist, ARM64 tool versions,
+build/link result, instrumented binary hash and outcomes of both Mac XEX
+runs are unavailable.
+
+## Measured coverage and unknowns
+
+The validator checks instruction PCs inside the single guest's capture
+window, including the negative branch target, and correlates the selected
+32-bit memory operations against the known per-thread sequence.
+It also requires the checkpoint values, expected exit status and scheduler
+exit. This cycle added refusals for instructions moved outside the guest
+window and for a missing negative branch target.
+
+The known sequence detects missing or extra control events. Xenia's
+general log has no independent producer-to-file loss accounting for this
+experiment. The ARM64 patch is still uncompiled and unexecuted on the Mac.
+The JIT coverage is pending and the available overall evidence remains
+partial. The scalar emitter hooks are downstream of the successful
+memory operation. Device MMIO and reservation operations can use separate
+paths. Aliases, vector accesses, JIT transformation effects, HLE, loader
+and device coverage are outside the verified controls. The store trace
+reads back after the store and cannot establish cross-thread ordering.
+
+No private Brütal Legend image or XEX was loaded this cycle. There is no
+observed original PPC instruction, startup failure, module/import progress
+or guest exception result. The two startup write regions have no new
+observations. Initial contents, owner, allocation and commitment, RW rights,
+first accesses and PCs, thread identity, provider ordering, PCR/TLS and APC
+evidence remain open. Qualify the Mac controls before a private title run,
+and scope any later observations to the emulator.
+
+Historical gates remain G4 **BLOCKED**, G5 **UNKNOWN**, G8 **BLOCKED**.
+Native gates remain N-G4 **BLOCKED**, N-G5 **PARTIAL**, N-G8 **BLOCKED**.
+Original title execution in the Switch runtime remains **NO-GO**.
