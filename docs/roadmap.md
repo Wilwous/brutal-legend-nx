@@ -1,5 +1,11 @@
 # Research roadmap — title readiness evidence
 
+**T186–T205 update, 2026-11-14.** Pinned Xenia Edge on Linux executed both
+standalone scalar controls through guest thread exit. Unicorn independently
+verified the same synthetic payloads. The ARM64 trace patch and Mac launcher
+are prepared for a desktop run. Original title capture remains unavailable.
+[Controls, instrumentation and evidence limits](research/xenia-edge-scalar-controls.md).
+
 **T166–T185 update, 2026-11-14.** Xenia Edge reached its native ARM64 desktop
 window on Apple M1. Preserved logs reached Metal initialization and an ELF
 loader crash. A separate scalar PPC32 probe recorded and replayed six expected

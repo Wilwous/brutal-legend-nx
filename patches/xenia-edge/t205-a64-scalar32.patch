@@ -1,0 +1,105 @@
+diff --git a/src/xenia/cpu/backend/a64/a64_emitter.cc b/src/xenia/cpu/backend/a64/a64_emitter.cc
+index 5a922fc..634641f 100644
+--- a/src/xenia/cpu/backend/a64/a64_emitter.cc
++++ b/src/xenia/cpu/backend/a64/a64_emitter.cc
+@@ -106,4 +106,5 @@ bool A64Emitter::Emit(GuestFunction* function, hir::HIRBuilder* builder,
+
+   current_guest_function_ = function->address();
++  trace_guest_pc_ = current_guest_function_;
+   guest_tlb_ = processor_->memory()->guest_tlbs_active();
+
+@@ -512,4 +513,5 @@ void A64Emitter::MarkSourceOffset(const hir::Instr* i) {
+   auto entry = source_map_arena_.Alloc<SourceMapEntry>();
+   entry->guest_address = static_cast<uint32_t>(i->src1.offset);
++  trace_guest_pc_ = entry->guest_address;
+   entry->hir_offset = uint32_t(i->block->ordinal << 16) | i->ordinal;
+   entry->code_offset = static_cast<uint32_t>(getSize());
+diff --git a/src/xenia/cpu/backend/a64/a64_emitter.h b/src/xenia/cpu/backend/a64/a64_emitter.h
+index 1c848e9..b93b9a0 100644
+--- a/src/xenia/cpu/backend/a64/a64_emitter.h
++++ b/src/xenia/cpu/backend/a64/a64_emitter.h
+@@ -118,4 +118,5 @@ class A64Emitter : public Xbyak_aarch64::CodeGenerator {
+
+   void MarkSourceOffset(const hir::Instr* i);
++  uint32_t trace_guest_pc() const { return trace_guest_pc_; }
+
+   // Called from SelectSequence once a sequence has emitted. Cheap no-op unless
+@@ -420,4 +421,5 @@ class A64Emitter : public Xbyak_aarch64::CodeGenerator {
+   uint64_t feature_flags_ = 0;
+   uint32_t current_guest_function_ = 0;
++  uint32_t trace_guest_pc_ = 0;
+   bool guest_tlb_ = false;
+
+diff --git a/src/xenia/cpu/backend/a64/a64_seq_memory.cc b/src/xenia/cpu/backend/a64/a64_seq_memory.cc
+index a649c2f..6de9479 100644
+--- a/src/xenia/cpu/backend/a64/a64_seq_memory.cc
++++ b/src/xenia/cpu/backend/a64/a64_seq_memory.cc
+@@ -354,7 +354,8 @@ static void EmitLoadI32(A64Emitter& e, const hir::Instr* instr,
+     load();
+     if (IsTracingData()) {
+-      auto trace_addr = ComputeTraceAddress(e, addr);
+       e.mov(e.w2, dest);
+-      e.mov(e.w1, WReg(trace_addr.getIdx()));
++      MoveGuestAddressToW(e, e.w1, addr);
++      e.movk(e.x1, e.trace_guest_pc() & 0xFFFF, 32);
++      e.movk(e.x1, e.trace_guest_pc() >> 16, 48);
+       e.CallNative(reinterpret_cast<void*>(TraceMemoryLoadI32));
+     }
+@@ -445,5 +446,10 @@ static void EmitStoreI32(A64Emitter& e, const hir::Instr* instr,
+       auto trace_addr = ComputeTraceAddress(e, addr);
+       e.ldr(e.w2, ptr(e.GetMembaseReg(), trace_addr));
+-      e.mov(e.w1, WReg(trace_addr.getIdx()));
++      if (instr->flags & LoadStoreFlags::LOAD_STORE_BYTE_SWAP) {
++        e.rev(e.w2, e.w2);
++      }
++      MoveGuestAddressToW(e, e.w1, addr);
++      e.movk(e.x1, e.trace_guest_pc() & 0xFFFF, 32);
++      e.movk(e.x1, e.trace_guest_pc() >> 16, 48);
+       e.CallNative(reinterpret_cast<void*>(TraceMemoryStoreI32));
+     }
+diff --git a/src/xenia/cpu/backend/a64/a64_tracers.cc b/src/xenia/cpu/backend/a64/a64_tracers.cc
+index 091ff22..00cefbe 100644
+--- a/src/xenia/cpu/backend/a64/a64_tracers.cc
++++ b/src/xenia/cpu/backend/a64/a64_tracers.cc
+@@ -210,7 +210,9 @@ void TraceMemoryLoadI16(void* raw_context, uint32_t address, uint16_t value) {
+   DPRINT("{} ({:X}) = load.i16 {:08X}\n", (int16_t)value, value, address);
+ }
+-void TraceMemoryLoadI32(void* raw_context, uint32_t address, uint32_t value) {
++void TraceMemoryLoadI32(void* raw_context, uint64_t location, uint32_t value) {
+   auto ppc_context = reinterpret_cast<ppc::PPCContext*>(raw_context);
+-  DPRINT("{} ({:X}) = load.i32 {:08X}\n", (int32_t)value, value, address);
++  DPRINT("scalar32 load pc={:08X} tid={:08X} ea={:08X} value={:08X}\n",
++         static_cast<uint32_t>(location >> 32), ppc_context->thread_id,
++         static_cast<uint32_t>(location), value);
+ }
+ void TraceMemoryLoadI64(void* raw_context, uint32_t address, uint64_t value) {
+@@ -248,7 +250,9 @@ void TraceMemoryStoreI16(void* raw_context, uint32_t address, uint16_t value) {
+   DPRINT("store.i16 {:08X} = {} ({:X})\n", address, (int16_t)value, value);
+ }
+-void TraceMemoryStoreI32(void* raw_context, uint32_t address, uint32_t value) {
++void TraceMemoryStoreI32(void* raw_context, uint64_t location, uint32_t value) {
+   auto ppc_context = reinterpret_cast<ppc::PPCContext*>(raw_context);
+-  DPRINT("store.i32 {:08X} = {} ({:X})\n", address, (int32_t)value, value);
++  DPRINT("scalar32 store pc={:08X} tid={:08X} ea={:08X} value={:08X}\n",
++         static_cast<uint32_t>(location >> 32), ppc_context->thread_id,
++         static_cast<uint32_t>(location), value);
+ }
+ void TraceMemoryStoreI64(void* raw_context, uint32_t address, uint64_t value) {
+diff --git a/src/xenia/cpu/backend/a64/a64_tracers.h b/src/xenia/cpu/backend/a64/a64_tracers.h
+index dc9b11a..4398abc 100644
+--- a/src/xenia/cpu/backend/a64/a64_tracers.h
++++ b/src/xenia/cpu/backend/a64/a64_tracers.h
+@@ -63,5 +63,5 @@ void TraceContextStoreV128(void* raw_context, uint64_t offset,
+ void TraceMemoryLoadI8(void* raw_context, uint32_t address, uint8_t value);
+ void TraceMemoryLoadI16(void* raw_context, uint32_t address, uint16_t value);
+-void TraceMemoryLoadI32(void* raw_context, uint32_t address, uint32_t value);
++void TraceMemoryLoadI32(void* raw_context, uint64_t location, uint32_t value);
+ void TraceMemoryLoadI64(void* raw_context, uint32_t address, uint64_t value);
+ void TraceMemoryLoadF32(void* raw_context, uint32_t address, float value);
+@@ -72,5 +72,5 @@ void TraceMemoryLoadV128(void* raw_context, uint32_t address,
+ void TraceMemoryStoreI8(void* raw_context, uint32_t address, uint8_t value);
+ void TraceMemoryStoreI16(void* raw_context, uint32_t address, uint16_t value);
+-void TraceMemoryStoreI32(void* raw_context, uint32_t address, uint32_t value);
++void TraceMemoryStoreI32(void* raw_context, uint64_t location, uint32_t value);
+ void TraceMemoryStoreI64(void* raw_context, uint32_t address, uint64_t value);
+ void TraceMemoryStoreF32(void* raw_context, uint32_t address, float value);

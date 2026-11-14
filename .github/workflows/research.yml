@@ -28,6 +28,8 @@ jobs:
         run: python3 tests/stack-provenance/test_model.py
       - name: Check trace envelope boundaries, provenance and incomplete capture refusals
         run: python3 tests/trace-evidence/test_trace.py
+      - name: Check bounded Edge scalar trace validator
+        run: python3 tests/trace-evidence/test_edge_xex_probe.py
       - name: Check evidence-scoped partial orders and unknown callback boundaries
         run: python3 tests/observation-order/test_order.py
       - name: Check original bounded overwrite observation assumptions and counterexamples

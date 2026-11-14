@@ -1,0 +1,148 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (c) 2026 Wilwous
+# Run from the logged-in macOS desktop terminal with a separate Edge checkout.
+
+set -euo pipefail
+umask 077
+
+if [[ $# != 2 ]]; then
+    printf 'Usage: %s EDGE_SOURCE NEW_OUTPUT_DIRECTORY\n' "$0" >&2
+    exit 2
+fi
+if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
+    printf 'Run this launcher in the logged-in Apple Silicon macOS session.\n' >&2
+    exit 2
+fi
+
+repo=$(cd "$(dirname "$0")/../.." && pwd -P)
+source_dir=$(cd "$1" && pwd -P)
+output_arg=$2
+case "$output_arg" in /*) ;; *) output_arg="$PWD/$output_arg" ;; esac
+revision=218284ca4e14aa8a12989ea67441d4a8216eaf5e
+patch="$repo/patches/xenia-edge/t205-a64-scalar32.patch"
+probe="$repo/tests/trace-evidence/edge_xex_probe.py"
+if [[ $(git -C "$source_dir" rev-parse HEAD) != "$revision" ||
+      -n $(git -C "$source_dir" status --porcelain --untracked-files=no) ]]; then
+    printf 'Use a clean separate Edge checkout at %s with its pinned dependencies.\n' "$revision" >&2
+    exit 2
+fi
+python_bin=${EDGE_PYTHON:-python3}
+"$python_bin" -c 'import sys; assert sys.version_info >= (3, 10), "Python 3.10 or later required"'
+xcrun --sdk macosx --show-sdk-path
+mkdir "$output_arg"
+out=$(cd "$output_arg" && pwd -P)
+if [[ "$out/" == "$source_dir/"* || "$out/" == "$repo/"* ]]; then
+    rmdir "$out"
+    printf 'Place the new output directory outside both checkouts.\n' >&2
+    exit 2
+fi
+exec > >(tee "$out/driver.log") 2>&1
+
+"$python_bin" -m venv "$out/venv"
+export PATH="$out/venv/bin:$PATH"
+export PYTHONDONTWRITEBYTECODE=1
+python -m pip install cmake==4.2.3 meson==1.9.2 ninja==1.13.0 Mako==1.3.10 PyYAML==6.0.3 packaging==25.0
+clang_bin=$(xcrun --find clang)
+clangxx_bin=$(xcrun --find clang++)
+{
+    sw_vers
+    uname -m
+    git -C "$source_dir" rev-parse HEAD
+    git -C "$source_dir" submodule status --recursive
+    "$clang_bin" --version
+    xcrun --sdk macosx --show-sdk-version
+    cmake --version
+    meson --version
+    ninja --version
+    python -m pip list
+    shasum -a 256 "$patch"
+} > "$out/tool-versions.log"
+
+# Copy the existing pinned checkout/cache so the prepared source stays untouched.
+mkdir "$out/edge-source"
+rsync -a --exclude='build/' --exclude='build-*/' --exclude='scratch/' \
+    "$source_dir/" "$out/edge-source/"
+cd "$out/edge-source"
+git apply --check "$patch"
+git apply "$patch"
+python xenia-build.py slang
+python xenia-build.py msc
+build="$out/build"
+cmake -S . -B "$build" -G 'Ninja Multi-Config' \
+    -DCMAKE_C_COMPILER="$clang_bin" -DCMAKE_CXX_COMPILER="$clangxx_bin" \
+    -DCMAKE_OBJC_COMPILER="$clang_bin" -DCMAKE_OBJCXX_COMPILER="$clangxx_bin" \
+    -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+    -DPython3_EXECUTABLE="$out/venv/bin/python" \
+    -DXENIA_ENABLE_ITRACE=ON -DXENIA_ENABLE_DTRACE=ON \
+    -DXENIA_ENABLE_LTO=OFF -DXENIA_BUILD_TESTS=OFF -DXENIA_BUILD_MISC=OFF \
+    2>&1 | tee "$out/configure.log"
+python - "$build" <<'PY'
+import runpy
+import sys
+
+runpy.run_path("xenia-build.py")["generate_version_h"](sys.argv[1])
+PY
+cmake --build "$build" --config Release --target xenia-app \
+    --parallel "${EDGE_BUILD_JOBS:-4}" 2>&1 | tee "$out/build.log"
+
+app="$build/bin/macOS/Release/Xenia-edge.app"
+exe="$app/Contents/MacOS/Xenia-edge"
+{
+    file "$exe"
+    shasum -a 256 "$exe"
+    codesign --verify --deep --strict --verbose=2 "$app"
+    otool -L "$exe"
+} > "$out/binary.log" 2>&1
+python "$probe" generate "$PWD" "$out/fixtures"
+shasum -a 256 "$out/fixtures/"*.xex > "$out/input-sha256.log"
+pcs=$(python "$probe" pcs)
+
+# Direct terminal launch keeps the actual child PID and an isolated cwd.
+# A separate watcher stops only this process after persisting guest exit.
+python - "$exe" "$out" "$pcs" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+binary, base, pcs = sys.argv[1:]
+base = Path(base)
+for case in ("pass", "mismatch"):
+    profile = base / case
+    profile.mkdir()
+    logfile = profile / "xenia.log"
+    args = [
+        binary, f"--storage_root={profile}", f"--log_file={logfile}",
+        "--gpu=null", "--apu=nop", "--hid=nop", "--discord=false",
+        "--apply_patches=false", "--apply_title_update=false",
+        "--cpu_trace_mask=3", "--log_level=3", "--flush_log=true",
+        f"--log_lr_at_instruction={pcs}", str(base / "fixtures" / f"{case}.xex"),
+    ]
+    with (profile / "stdout.log").open("wb") as output:
+        with subprocess.Popen(args, cwd=profile, stdout=output, stderr=output) as child:
+            exited = False
+            try:
+                deadline = time.monotonic() + 30
+                while child.poll() is None and time.monotonic() < deadline:
+                    if logfile.is_file() and b"GuestScheduler: exited tid=" in logfile.read_bytes():
+                        exited = True
+                        break
+                    time.sleep(0.05)
+            finally:
+                if child.poll() is None:
+                    child.terminate()
+                    try:
+                        child.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait()
+            print(f"{case}: guest exit persisted={exited}, host status={child.returncode}")
+PY
+(
+    status=0
+    for case in pass mismatch; do
+        python "$probe" verify "$out/$case/xenia.log" "$case" --jit a64 || status=1
+    done
+    exit "$status"
+) 2>&1 | tee "$out/verifier.log"

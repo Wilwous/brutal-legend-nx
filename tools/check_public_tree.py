@@ -113,6 +113,11 @@ EXACT = {
 
     'tools/trace_evidence.py',
     'tests/trace-evidence/fixture.py',
+    'tests/trace-evidence/edge_mac_trace.sh',
+    'tests/trace-evidence/edge_xex_probe.py',
+    'tests/trace-evidence/test_edge_xex_probe.py',
+    'patches/xenia-edge/LICENSE.BSD-3-Clause',
+    'patches/xenia-edge/t205-a64-scalar32.patch',
     'tests/trace-evidence/ppc_scalar_probe.py',
     'tests/trace-evidence/test_trace.py',
     'tools/observation_order.py',
