@@ -53,7 +53,8 @@ if [[ "$out/" == "$source_dir/"* || "$out/" == "$repo/"* ]]; then
     printf 'Place the new output directory outside both checkouts.\n' >&2
     exit 2
 fi
-exec > >(tee "$out/driver.log") 2>&1
+printf 'Capture logs in %s\n' "$out"
+exec > "$out/driver.log" 2>&1
 
 "$python_bin" -m venv "$out/venv"
 export PATH="$out/venv/bin:$PATH"
@@ -75,18 +76,19 @@ python -c 'import mako, packaging, yaml, unicorn; print("Unicorn", unicorn.__ver
     shasum -a 256 "$patch"
 } > "$out/tool-versions.log"
 
-# Copy the existing pinned checkout/cache so the prepared source stays untouched.
+# Exclude only root build outputs. Edge tracks tools/build and submodule build directories.
 mkdir "$out/edge-source"
-rsync -a --exclude='build/' --exclude='build-*/' --exclude='scratch/' \
+rsync -a --exclude='/build/' --exclude='/build-*/' --exclude='/scratch/' \
     "$source_dir/" "$out/edge-source/"
 cd "$out/edge-source"
 # Use the upstream macOS dependency set and reuse initialized submodules.
+submodule_paths=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | cut -d ' ' -f 2-)
 required_submodules=()
 while IFS= read -r path; do
-    if [[ "$path" != third_party/DirectXShaderCompiler ]]; then
+    if [[ -n "$path" && "$path" != third_party/DirectXShaderCompiler ]]; then
         required_submodules+=("$path")
     fi
-done < <(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | cut -d ' ' -f 2-)
+done <<< "$submodule_paths"
 if [[ ${#required_submodules[@]} == 0 ]]; then
     printf 'Could not read the pinned submodule list.\n' >&2
     exit 2
