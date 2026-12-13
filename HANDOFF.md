@@ -2,7 +2,7 @@
 
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
-`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 CLOSED at a47b32a. T226 CLOSED at 35384cb.**
+`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 CLOSED at a47b32a. T226 CLOSED at 35384cb. T227 PARTIAL.**
 
 ## Established evidence
 
@@ -25,6 +25,7 @@ outside this experiment. Its separate baseline and patch sets live in
 [SDK locks](tools/sdk/README.md).
 
 ```sh
+python3 tests/trace-evidence/test_store_operand.py
 python3 tests/trace-evidence/test_edge_integrity.py
 python3 tests/trace-evidence/test_trace.py
 python3 tests/trace-evidence/test_edge_xex_probe.py
@@ -32,6 +33,16 @@ bash -n tests/trace-evidence/edge_mac_trace.sh
 git -C "$EDGE_SOURCE" apply --check "$PWD/patches/xenia-edge/t205-a64-scalar32.patch"
 python3 tools/check_public_tree.py
 ```
+
+## T227 store operands
+
+Use the verified T226 object directory and configured Ninja tree. Point
+T227_EDGE at the T225-patched source. Run the interleaving test with this
+variable set. Use [the store builder](tests/trace-evidence/edge_store_build.py)
+to build a separate archive with the emitter observer, then relink into a
+new private directory. Check all three fresh profiles, emitted words,
+signature and hashes. See [the scope](docs/research/xenia-edge-mac-activation.md).
+Stop on any missing receipt, failed code check or changed oracle.
 
 ## Verified synthetic pair
 

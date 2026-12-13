@@ -1,5 +1,8 @@
 # Research roadmap — title readiness evidence
 
+**T227 PARTIAL.** Ordinary scalar32 stores now forward the guest operand.
+Desktop JIT evidence and the emitted argument checks are pending.
+
 **T226 CLOSED.** Paired A64 JIT captures preserved 34/34 and 17/17 events.
 Suppressing the accounted stack store was detected at ordinal two (34/33).
 [Scope and checks](research/xenia-edge-mac-activation.md).

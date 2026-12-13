@@ -88,7 +88,7 @@ python -c 'import mako, packaging, yaml, unicorn; print("Unicorn", unicorn.__ver
     ninja --version
     python -m pip list
     shasum -a 256 "$patch" "$capture_patch" "$repo/patches/xenia-edge/t226-producer.patch" \
-        "$repo/tests/trace-evidence/edge_integrity.h"
+        "$repo/tests/trace-evidence/edge_integrity.h" "$repo/patches/xenia-edge/t227-store-operand.patch"
 } > "$out/tool-versions.log"
 
 # Exclude only root build outputs. Edge tracks tools/build and submodule build directories.
@@ -126,6 +126,7 @@ git apply "$patch"
 git apply --check "$capture_patch"
 git apply "$capture_patch"
 git apply "$repo/patches/xenia-edge/t226-producer.patch"
+git apply "$repo/patches/xenia-edge/t227-store-operand.patch"
 cp "$repo/tests/trace-evidence/edge_integrity.h" src/xenia/cpu/backend/a64/
 python xenia-build.py slang
 python xenia-build.py msc

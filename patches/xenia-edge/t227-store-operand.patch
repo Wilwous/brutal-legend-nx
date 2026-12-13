@@ -1,0 +1,17 @@
+--- a/src/xenia/cpu/backend/a64/a64_seq_memory.cc
++++ b/src/xenia/cpu/backend/a64/a64_seq_memory.cc
+@@ -447,11 +447,9 @@
+   } else {
+     store();
+     if (IsTracingData()) {
+-      auto trace_addr = ComputeTraceAddress(e, addr);
+-      e.ldr(e.w2, ptr(e.GetMembaseReg(), trace_addr));
+-      if (instr->flags & LoadStoreFlags::LOAD_STORE_BYTE_SWAP) {
+-        e.rev(e.w2, e.w2);
+-      }
++      // STR has completed. Its swap scratch is w17. The source is still
++      // an allocated GPR (x22-x28) or the original constant, in guest order.
++      MoveToW(e, e.w2, value);
+       MoveGuestAddressToW(e, e.w1, addr);
+       e.movk(e.x1, e.trace_guest_pc() & 0xFFFF, 32);
+       e.movk(e.x1, e.trace_guest_pc() >> 16, 48);

@@ -1,4 +1,50 @@
-# Mac Xenia Edge trace activation, T206–T226
+# Mac Xenia Edge trace activation, T206–T227
+
+## T227 PARTIAL — ordinary RAM store operand
+
+[The patch](../../patches/xenia-edge/t227-store-operand.patch) removes
+ComputeTraceAddress, the extra LDR and its endian reversal in EmitStoreI32.
+On the pinned ordinary plain and offset paths the STR consumes the source
+or a materialized word in w17. The optional byte swap applies only to the
+stored representation. The same HIR constant or still-live mapped source
+is copied into w2 after STR, before the call. There is no load destination
+to kill either address input. MoveGuestAddressToW uses modulo-32 addition,
+with w0 for constant displacement, before PC packing in x1. The host base
+or TLB address is never used as the guest EA.
+
+The allocator maps integer operands to x22–x28. Address calculations can
+destroy x0, x16 and x17. The adjacent mask fusion is vector-only here.
+Neither scratch nor argument registers carry the operand across the store
+or a native call. CallNativeSafe uses x0 and x9, the guest-to-host thunk
+forwards x1 and x2 with context from x20, and the mapped registers are
+callee-saved. Vector saves remain unchanged. The T226 producer receives
+the same location and numeric guest word.
+
+The [native control](../../tests/trace-evidence/test_store_operand.py)
+extracts the old and new emitter bodies, substitutes a simple RAM mapping
+and links their Xbyak words into arm64 leaf functions. A test-only observer
+snapshots the written cell and replaces it immediately after STR. Across
+24 combinations of byte order, aliasing, displacement, constants and wrapping
+per version, the old observer read the rival word and the new one reported
+the operand. All 48 executions checked the initial store, final cell,
+packed PC/EA and live input registers. The new argument suffix allowed
+only register operations. This test ends at the native call boundary.
+The incremental build dumps STR and the argument words at emission time
+without injecting guest instructions. Desktop execution remains pending.
+
+Only successful ordinary RAM stores in these controls are in scope.
+No claims for MMIO, fault recovery, atomic/reservation operations, vectors
+or other widths. The operand says nothing about another writer, global
+order or the memory contents later.
+
+### T228 proposal only
+
+Replace fixed PC endpoints and counts with a single bounded window
+description, one selected guest thread and explicit completion criteria.
+Retain the 48-record ceiling for the initial window. Reject overflow,
+missing end or unsupported required accesses as incomplete. Record the
+supported access classes for the two startup regions and report gaps
+separately. An uncalled hook cannot be accounted for. No title run follows.
 
 ## T226 CLOSED — independent producer record
 
@@ -41,7 +87,7 @@ the rest exactly intact qualifies this control.
 
 This checks delivery of hooked events within one window. It cannot prove
 hook coverage, global ordering, integrity outside the window or protection
-against coordinated edits to both copies. Store readback measures the
+against coordinated edits to both copies. At T226, store readback measured the
 post-store word. The fixtures have no competing writer, so delivery
 verification does not require changing the emitter. A concurrent writer
 could obscure the stored value. A separate experiment would need to compare
@@ -222,8 +268,8 @@ checks probe PCs before range filtering, while allowing unrelated stack traffic.
 The emitter maps guest GPRs to x22–x28. Its scalar load path now computes
 a 32-bit guest address in w1 before the load, packs the PC into the upper
 half of x1 and passes the endian-adjusted value in w2. The native thunk
-uses x0 for the context and forwards those arguments. Store tracing still
-uses a post-store readback. The subsequent paired T225 relink confirmed the
+uses x0 for the context and forwards those arguments. Store tracing at T225
+used a post-store readback. The subsequent paired T225 relink confirmed the
 addresses and guest exits for these controls.
 
 ## Measured coverage and unknowns
@@ -240,8 +286,8 @@ independent producer record. The Mac A64 result is confined to the two
 synthetic windows. The scalar emitter hooks are downstream of the successful
 memory operation. Device MMIO and reservation operations can use separate
 paths. Aliases, vector accesses, JIT transformation effects, HLE, loader
-and device coverage are outside the verified controls. The store trace
-reads back after the store and cannot establish cross-thread ordering.
+and device coverage are outside the verified controls. The T225 trace
+read back after the store and cannot establish cross-thread ordering.
 
 No private Brütal Legend image or XEX was loaded this cycle. There is no
 observed original PPC instruction, startup failure, module/import progress
