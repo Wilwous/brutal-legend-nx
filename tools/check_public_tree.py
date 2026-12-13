@@ -424,7 +424,7 @@ EXACT = {
     "tests/tls-import/README.md", "tests/tls-import/run.py", "tests/tls-import/audit.py",
     "tests/tls-import/contracts.cpp", "tests/tls-import/title-tls.cpp",
     "tests/tls-import/catalog.h", "tests/tls-import/fixture.h", "tests/tls-import/allocation-failure.cpp",
-    "README.md", "LICENSE", "VERSION", ".gitignore", ".gitattributes", "CONTRIBUTING.md",
+    "AGENTS.md", "HANDOFF.md", "README.md", "LICENSE", "VERSION", ".gitignore", ".gitattributes", "CONTRIBUTING.md",
     "SECURITY.md", "THIRD_PARTY_NOTICES.md", "tools/check_public_tree.py",
     ".github/workflows/research.yml", ".github/ISSUE_TEMPLATE/research.yml",
     ".github/ISSUE_TEMPLATE/binary-analysis.yml", ".github/ISSUE_TEMPLATE/config.yml",
