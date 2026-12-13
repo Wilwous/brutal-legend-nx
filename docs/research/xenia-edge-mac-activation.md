@@ -112,6 +112,27 @@ after capture). Guest status remains independently checked in the log.
 The negative control still requires guest exit 1. No paired execution result
 has been established yet.
 
+## First instrumented desktop pair at 57544a7
+
+The pinned Release build completed with ARM64, ITRACE and DTRACE enabled.
+The app passed strict deep signature verification. Executable SHA-256
+`f99466af3c86d33b02d1b6731d42516258f6f51307fdc0648b9fb133aef42c69`.
+Both fixture digests and Unicorn checks matched. The positive attempt
+hit its 30-second deadline with no main guest exit. A modal empty-profile
+prompt was observed during the pair. The mismatch attempt reached the
+main guest exit and passed the status 1, register and ordered-PC checks.
+Both hosts were reaped after SIGTERM. Neither control passed replay.
+
+The two A64 load records reported the loaded word and the next loaded
+word plus four as effective addresses. Both fell outside the target range.
+The old hook recomputed the address after the load, when a dying address
+operand could already have been overwritten by the destination. The new
+patch saves the address in the reserved argument register before loading
+and emits the event only after the load. A transient opt-in flag skips
+only the empty-profile prompt for these runs. Default behavior is preserved.
+The changes still require a new desktop pair. Do not reuse the previous
+profiles or treat this failure as a game startup result.
+
 ## Measured coverage and unknowns
 
 The validator checks instruction PCs inside the single guest's capture

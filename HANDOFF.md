@@ -2,7 +2,7 @@
 
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
-`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 pending desktop ARM64 run. Hold T226.**
+`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 PARTIAL. Rebuild the two changed units and rerun both controls. Hold T226.**
 
 ## Established evidence
 
@@ -20,7 +20,10 @@ T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
   at converter signature verification. See the T225 closure record below
   the Mac execution instructions in the linked research note. The operator
   subsequently confirmed both signature checks passed in ordinary Terminal.
-  Use that desktop context. The launcher retains both converter checks.
+  Desktop build 57544a7 passed arm64 and signature checks. The positive
+  attempt timed out at the empty-profile prompt. Mismatch reached guest exit 1
+  but logged incorrect addresses. Apply both patches in launcher order.
+  Keep original evidence separate and use fresh profiles for the retry.
 
 ## Focused checks
 

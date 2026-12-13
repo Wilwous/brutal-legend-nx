@@ -1,0 +1,42 @@
+--- a/src/xenia/cpu/backend/a64/a64_seq_memory.cc
++++ b/src/xenia/cpu/backend/a64/a64_seq_memory.cc
+@@ -351,10 +351,14 @@
+         },
+         load);
+   } else {
++    // A dying base or displacement may share the load destination.
++    // Preserve the guest EA in the reserved argument register before ldr.
++    if (IsTracingData()) {
++      MoveGuestAddressToW(e, e.w1, addr);
++    }
+     load();
+     if (IsTracingData()) {
+       e.mov(e.w2, dest);
+-      MoveGuestAddressToW(e, e.w1, addr);
+       e.movk(e.x1, e.trace_guest_pc() & 0xFFFF, 32);
+       e.movk(e.x1, e.trace_guest_pc() >> 16, 48);
+       e.CallNative(reinterpret_cast<void*>(TraceMemoryLoadI32));
+--- a/src/xenia/app/emulator_window.cc
++++ b/src/xenia/app/emulator_window.cc
+@@ -194,6 +194,10 @@
+ DEFINE_transient_bool(return_to_ui, false,
+                       "Return to UI process when game exits. Set automatically "
+                       "when launching from UI.",
++                      "General");
++
++DEFINE_transient_bool(t225_skip_profile_prompt, false,
++                      "Skip the empty profile prompt for synthetic T225 runs.",
+                       "General");
+
+ DEFINE_bool(boot_to_dashboard, false,
+@@ -893,7 +897,9 @@
+            ->xam_state()
+            ->profile_manager()
+            ->GetAccountCount()) {
+-    ShowNoProfilePrompt();
++    if (!cvars::t225_skip_profile_prompt) {
++      ShowNoProfilePrompt();
++    }
+   }
+
+   // When a title launches outside of RunTitle (e.g. --target on the command

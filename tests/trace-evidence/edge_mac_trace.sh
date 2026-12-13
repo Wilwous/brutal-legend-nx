@@ -21,6 +21,7 @@ output_arg=$2
 case "$output_arg" in /*) ;; *) output_arg="$PWD/$output_arg" ;; esac
 revision=218284ca4e14aa8a12989ea67441d4a8216eaf5e
 patch="$repo/patches/xenia-edge/t205-a64-scalar32.patch"
+capture_patch="$repo/patches/xenia-edge/t225-capture.patch"
 probe="$repo/tests/trace-evidence/edge_xex_probe.py"
 if [[ $(git -C "$source_dir" rev-parse HEAD) != "$revision" ||
       -n $(git -C "$source_dir" status --porcelain --untracked-files=no) ]]; then
@@ -86,7 +87,7 @@ python -c 'import mako, packaging, yaml, unicorn; print("Unicorn", unicorn.__ver
     meson --version
     ninja --version
     python -m pip list
-    shasum -a 256 "$patch"
+    shasum -a 256 "$patch" "$capture_patch"
 } > "$out/tool-versions.log"
 
 # Exclude only root build outputs. Edge tracks tools/build and submodule build directories.
@@ -121,6 +122,8 @@ git submodule update --init --checkout --recursive --depth=1 --jobs "${EDGE_BUIL
 git submodule status --recursive > "$out/submodules.log"
 git apply --check "$patch"
 git apply "$patch"
+git apply --check "$capture_patch"
+git apply "$capture_patch"
 python xenia-build.py slang
 python xenia-build.py msc
 verify_converter "$PWD"
@@ -184,7 +187,7 @@ for case in ("pass", "mismatch"):
     logfile = profile / "xenia.log"
     args = [
         binary, f"--storage_root={profile}", f"--log_file={logfile}",
-        "--gpu=null", "--apu=nop", "--hid=nop", "--discord=false",
+        "--t225_skip_profile_prompt=true", "--gpu=null", "--apu=nop", "--hid=nop", "--discord=false",
         "--apply_patches=false", "--apply_title_update=false",
         "--cpu_trace_mask=3", "--log_level=3", "--flush_log=true",
         f"--log_lr_at_instruction={pcs}", str(base / "fixtures" / f"{case}.xex"),

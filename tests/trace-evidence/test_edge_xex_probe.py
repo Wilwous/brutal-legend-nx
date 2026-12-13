@@ -89,6 +89,23 @@ class ScalarOracle(unittest.TestCase):
 
 
 class MacCapture(unittest.TestCase):
+    def test_load_destination_alias_is_not_an_address(self):
+        log = sample_record(True)
+        for event in ACCESSES[:2]:
+            wrong = event.value + event.address - DATA
+            log = log.replace(f"ea={event.address:08X}", f"ea={wrong:08X}")
+        with self.assertRaisesRegex(ValueError, "scalar data events"):
+            validate_jit(log, True, "a64")
+
+    def test_capture_patch_order_and_opt_in(self):
+        here = Path(__file__).parent
+        patch = (here.parents[1] / "patches/xenia-edge/t225-capture.patch").read_text()
+        self.assertLess(patch.index("+      MoveGuestAddressToW"), patch.index("    load();"))
+        self.assertIn("DEFINE_transient_bool(t225_skip_profile_prompt, false", patch)
+        launcher = (here / "edge_mac_trace.sh").read_text()
+        self.assertIn("--t225_skip_profile_prompt=true", launcher)
+        self.assertIn('git apply "$capture_patch"', launcher)
+
     def test_receipt_requires_guest_completion_and_clean_reap(self):
         for code in (0, -15):
             validate_receipt(dict(stop="main_guest_exit_logged", host_returncode=code))

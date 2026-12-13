@@ -118,6 +118,7 @@ EXACT = {
     'tests/trace-evidence/test_edge_xex_probe.py',
     'patches/xenia-edge/LICENSE.BSD-3-Clause',
     'patches/xenia-edge/t205-a64-scalar32.patch',
+    'patches/xenia-edge/t225-capture.patch',
     'tests/trace-evidence/ppc_scalar_probe.py',
     'tests/trace-evidence/test_trace.py',
     'tools/observation_order.py',
