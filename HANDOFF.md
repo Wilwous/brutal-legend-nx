@@ -2,7 +2,7 @@
 
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
-`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 CLOSED at a47b32a. T226 PARTIAL.**
+`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 CLOSED at a47b32a. T226 CLOSED at 35384cb.**
 
 ## Established evidence
 
@@ -33,14 +33,12 @@ git -C "$EDGE_SOURCE" apply --check "$PWD/patches/xenia-edge/t205-a64-scalar32.p
 python3 tools/check_public_tree.py
 ```
 
-## T226 only
+## Verified synthetic pair
 
-Recheck the incremental archive with [the builder](tests/trace-evidence/edge_accounting_build.py)
-and use the desktop relink workflow with the new archive. Preserve every old
-bundle. Use the existing configured tree, signed dependency and pinned venv.
-Only the tracer object changed. The host hook test used a substitute sink.
-The three fresh desktop profiles must still pass through the real logger.
-The full launcher below is the clean-source fallback only.
+The T226 desktop logger preserved 34/34 and 17/17 records. Injection lost
+only ordinal two (34/33). Both replays passed. Preserve all three profiles.
+Do not rerun this baseline. The clean-source reference below describes
+the launch contract for future explicitly authorized changes.
 
 Use a logged-in Apple Silicon desktop terminal. Verify Xcode, macOS SDK,
 Metal and metallib first. Provide the required submodules including recursive

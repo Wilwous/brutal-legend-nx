@@ -1,6 +1,6 @@
 # Mac Xenia Edge trace activation, T206–T226
 
-## T226 PARTIAL — independent producer record
+## T226 CLOSED — independent producer record
 
 The A64 emitter calls the trace helpers via the native thunk. The
 [instrumentation](../../patches/xenia-edge/t226-producer.patch) records
@@ -30,8 +30,14 @@ the rest exactly intact qualifies this control.
   native arm64 harness called the changed Edge tracer object directly with
   synthetic inputs and a substitute log sink. It observed 34/34, 17/17 and
   the required rejection at 34/33. These tests bypass the JIT and queue.
-* The desktop run still needs all three profiles on one new executable,
-  strict signature and artifact checks. T225 logs have no producer receipt.
+* The signed arm64 desktop executable at 35384cb had SHA-256
+  da7ada3702081695a590c3174284591170f3904a2c9b2429318ce970398e6bc0.
+  Offline verification confirmed guest exits 0/1, six/two target
+  accesses, two/zero target writes, both replays and 34/34 and 17/17
+  records. The additional pass profile lost exactly the accounted stack
+  store at ordinal two (34/33). The other records matched. All three
+  receipts recorded main_guest_exit_logged followed by SIGTERM.
+  All 46 artifact checksums and 12 manifest identities matched.
 
 This checks delivery of hooked events within one window. It cannot prove
 hook coverage, global ordering, integrity outside the window or protection
