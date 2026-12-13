@@ -2,7 +2,7 @@
 
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
-`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 PARTIAL. Relink into a clean bundle and run both controls. Hold T226.**
+`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 CLOSED at a47b32a. T226 is the next scoped check.**
 
 ## Established evidence
 
@@ -11,23 +11,11 @@ T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
 * [T205](docs/research/xenia-edge-scalar-controls.md) establishes guest
   checkpoints and scheduler exits on stock Linux Edge. Four saved logs pass
   the register checks. They do not contain the required A64 JIT stream.
-* [T225](docs/research/xenia-edge-mac-activation.md) defines the capture limits.
-  A subsequent Mac Unicorn receipt matches both synthetic controls. The launcher
-  fix preserves nested source directories including tools/build, redirects logs
-  directly and avoids process substitution. No complete Mac JIT pair is verified.
-  The earlier temporary run is missing. On 2026-12-13 Metal compiled and linked
-  a fresh shader, and Slang reported 2026.8. The launcher stopped before build
-  at converter signature verification. See the T225 closure record below
-  the Mac execution instructions in the linked research note. The operator
-  subsequently confirmed both signature checks passed in ordinary Terminal.
-  Desktop build 57544a7 passed arm64 and signature checks. The positive
-  attempt timed out at the empty-profile prompt. Mismatch reached guest exit 1
-  but logged incorrect addresses. At 3dfd6fd both changes compiled, but the
-  copied app contained a stale MacOS/xenia.log. Strict verification failed
-  before either guest started. Do not copy a previously launched app.
-  Reuse the patched objects with [edge_relink.py](tests/trace-evidence/edge_relink.py)
-  and the launcher verification and capture steps. Keep both prior sessions
-  intact. Only use the full build command below if the objects are unavailable.
+* [T225](docs/research/xenia-edge-mac-activation.md) closed on 2026-12-13.
+  Both synthetic A64 controls passed on the same clean, signed executable.
+  Guest exits 0/1, six/two target accesses and both replays were verified
+  offline. Do not rerun this baseline. The known oracle alone cannot establish
+  independent producer-to-sink integrity. Never copy a launched app for relinking.
 
 ## Focused checks
 
@@ -76,7 +64,7 @@ A host termination code alone proves nothing about guest completion.
 Stop on failed preflight, missing receipt, deadline, premature host exit,
 event mismatch or incomplete capture. Record the first failure. Even a pass
 qualifies only these bounded scalar controls. It cannot prove global lossless
-logging or cross-thread order. Review both receipts before proposing T226.
+logging or cross-thread order. Preserve the accepted T225 pair separately.
 
 G4 BLOCKED, G5 UNKNOWN, G8 BLOCKED. N-G4 BLOCKED, N-G5 PARTIAL, N-G8 BLOCKED.
 Original title execution remains NO-GO.

@@ -1,5 +1,25 @@
 # Mac Xenia Edge trace activation, T206–T225
 
+## T225 CLOSED — 2026-12-13
+
+Fresh relink at a47b32ac3a774d0e5eb8fa40d9ca0cce90ac28c3, Edge
+218284ca4e14aa8a12989ea67441d4a8216eaf5e, arm64 Release, ITRACE and DTRACE.
+Both cases used the same executable, SHA-256
+`8387cf50441eb89d78febba3f816b296fc62f0b38a1db508164d064fa9409d2a`.
+The saved strict signature check passed. All 33 integrity entries, manifest
+identities and both stop receipts were checked offline without guest execution.
+
+| Synthetic control | Guest exit | Target reads / writes | Ordered PCs and register checkpoints | Replay |
+|---|---:|---:|---|---|
+| pass | 0 | 4 / 2 | PASS | PASS |
+| mismatch | 1 | 2 / 0 | PASS | PASS |
+
+Both fresh profiles reached main_guest_exit_logged. Each log independently
+matched its main thread and scheduler exit. Host SIGTERM (-15) followed
+capture. Target EAs and values matched the unchanged oracle including the
+two previously corrupted loads. No independent logger loss check was
+claimed at T225. The following earlier attempts document failure history.
+
 ## Environment and recovered evidence
 
 The available executor was Linux x86-64. The Apple Silicon filesystem,
@@ -54,9 +74,7 @@ A focused host test exercised both the receipt path and early host exit,
 including a partial exit line and an earlier unrelated thread exit.
 
 On the Mac, use `binary.log`, `oracle.log`, `verifier.log` and each
-control's `xenia.log` and `run.json`. Until they exist, ARM64 tool versions,
-build/link result, instrumented binary hash and outcomes of both Mac XEX
-runs are unavailable.
+control's `xenia.log` and `run.json`. These records were retained for the accepted pair.
 
 ## Closure attempt, 2026-12-13
 
@@ -173,9 +191,7 @@ window and for a missing negative branch target.
 
 The known sequence detects missing or extra control events. Xenia's
 general log has no independent producer-to-file loss accounting for this
-experiment. The ARM64 patch is still uncompiled and unexecuted on the Mac.
-The JIT coverage is pending and the available overall evidence remains
-partial. The scalar emitter hooks are downstream of the successful
+experiment. The Mac A64 result is confined to the two synthetic windows. The scalar emitter hooks are downstream of the successful
 memory operation. Device MMIO and reservation operations can use separate
 paths. Aliases, vector accesses, JIT transformation effects, HLE, loader
 and device coverage are outside the verified controls. The store trace
@@ -186,8 +202,7 @@ observed original PPC instruction, startup failure, module/import progress
 or guest exception result. The two startup write regions have no new
 observations. Initial contents, owner, allocation and commitment, RW rights,
 first accesses and PCs, thread identity, provider ordering, PCR/TLS and APC
-evidence remain open. Qualify the Mac controls before a private title run,
-and scope any later observations to the emulator.
+evidence remain open. No private title run is authorized.
 
 Historical gates remain G4 **BLOCKED**, G5 **UNKNOWN**, G8 **BLOCKED**.
 Native gates remain N-G4 **BLOCKED**, N-G5 **PARTIAL**, N-G8 **BLOCKED**.

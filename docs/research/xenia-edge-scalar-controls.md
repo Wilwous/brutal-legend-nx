@@ -62,8 +62,7 @@ address, guest thread ID and correctly ordered scalar value. The operation
 and width come from the load/store emitter. It carries the PC and address
 in the existing native argument register, and leaves the other width
 handlers alone. Patch application and the Xbyak method signature were
-checked against pinned source. **The patch remains uncompiled and
-unexecuted on Apple Silicon.** A separate Linux source configure reached
+checked against pinned source. The [T225 desktop pair](xenia-edge-mac-activation.md) later passed on Apple Silicon. A separate Linux source configure reached
 dependency discovery and stopped at missing `gtk+-x11-3.0` development
 metadata. It is an x86-64 environment and has no macOS SDK.
 
@@ -71,8 +70,7 @@ The scalar validator accepted expected positive and negative records.
 It refused deleted, duplicate, reordered and malformed data events,
 incorrect addresses, widths and values, wrong PC/thread identity, and
 truncated windows. Log format tests use synthetic records. The original
-Linux logs verify the register checkpoint lane. The patched JIT lane
-requires a new execution receipt.
+Linux logs verify the register checkpoint lane. The patched JIT lane was verified separately in T225.
 
 Coverage remains **PARTIAL**. A64 scalar trace hooks after a load or store
 show returned or stored values. Before values for these synthetic locations
@@ -131,4 +129,4 @@ bridge, and gives no Xbox startup observations. See
 Original title execution in the Horizon runtime stays **NO-GO**.
 G4 **BLOCKED**, G5 **UNKNOWN**, G8 **BLOCKED**.
 N-G4 **BLOCKED**, N-G5 **PARTIAL**, N-G8 **BLOCKED**.
-The next action is the Mac-local positive and negative JIT trace run.
+The Mac-local pair was accepted at T225.
