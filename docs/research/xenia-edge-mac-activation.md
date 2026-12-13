@@ -1,4 +1,45 @@
-# Mac Xenia Edge trace activation, T206–T225
+# Mac Xenia Edge trace activation, T206–T226
+
+## T226 PARTIAL — independent producer record
+
+The A64 emitter calls the trace helpers via the native thunk. The
+[instrumentation](../../patches/xenia-edge/t226-producer.patch) records
+TraceString PC/opcode and scalar32 direction, PC, guest EA and value
+before IPRINT/DPRINT, filtering, formatting, the logger ring and file writer.
+Each fresh process receives its own random window ID. The main thread
+starts at 82010000 and includes the instruction at 82010068 or 820100A4.
+The thread-local [capture](../../tests/trace-evidence/edge_integrity.h)
+keeps the exact ordered records, so the index supplies the ordinal and
+no digest is needed. It publishes a separate file by rename after close,
+with thread, begin, end, count and fault flag. Overflow beyond 48 records
+or a changed producer thread invalidates the window. An incomplete file,
+missing marker or mismatched run ID fails acceptance.
+
+The [comparison](../../tests/trace-evidence/edge_integrity.py) binds
+the log markers and events to the main scheduler handle and guest ID,
+then compares canonical records in order. The existing register, PC,
+data, guest exit and replay checks still apply. The normal windows require
+27 or 14 instructions, the stack store and six or two target accesses.
+The extra pass control suppresses just the stack log call after accounting.
+The guest store executes normally. Only rejection at ordinal two with
+the rest exactly intact qualifies this control.
+
+* Persisted mutations cover deletion, duplication, EA, value, order,
+  thread, handle, opcode, nonce, truncation and invalid producer receipts.
+* A compiled producer test gates delivery before stdout. Separately, a
+  native arm64 harness called the changed Edge tracer object directly with
+  synthetic inputs and a substitute log sink. It observed 34/34, 17/17 and
+  the required rejection at 34/33. These tests bypass the JIT and queue.
+* The desktop run still needs all three profiles on one new executable,
+  strict signature and artifact checks. T225 logs have no producer receipt.
+
+This checks delivery of hooked events within one window. It cannot prove
+hook coverage, global ordering, integrity outside the window or protection
+against coordinated edits to both copies. Store readback measures the
+post-store word. The fixtures have no competing writer, so delivery
+verification does not require changing the emitter. A concurrent writer
+could obscure the stored value. A separate experiment would need to compare
+the original store operand against readback under controlled contention.
 
 ## T225 CLOSED — 2026-12-13
 
@@ -176,9 +217,8 @@ The emitter maps guest GPRs to x22–x28. Its scalar load path now computes
 a 32-bit guest address in w1 before the load, packs the PC into the upper
 half of x1 and passes the endian-adjusted value in w2. The native thunk
 uses x0 for the context and forwards those arguments. Store tracing still
-uses a post-store readback. This source audit and the compiled flag do not
-prove the dynamic address, prompt behaviour or guest semantics. Verify both
-fresh controls on one executable before accepting either fix.
+uses a post-store readback. The subsequent paired T225 relink confirmed the
+addresses and guest exits for these controls.
 
 ## Measured coverage and unknowns
 
@@ -189,9 +229,9 @@ It also requires the checkpoint values, expected exit status and scheduler
 exit. This cycle added refusals for instructions moved outside the guest
 window and for a missing negative branch target.
 
-The known sequence detects missing or extra control events. Xenia's
-general log has no independent producer-to-file loss accounting for this
-experiment. The Mac A64 result is confined to the two synthetic windows. The scalar emitter hooks are downstream of the successful
+The T225 oracle detects missing or extra control events without an
+independent producer record. The Mac A64 result is confined to the two
+synthetic windows. The scalar emitter hooks are downstream of the successful
 memory operation. Device MMIO and reservation operations can use separate
 paths. Aliases, vector accesses, JIT transformation effects, HLE, loader
 and device coverage are outside the verified controls. The store trace

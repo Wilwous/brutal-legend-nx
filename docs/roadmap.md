@@ -1,5 +1,9 @@
 # Research roadmap — title readiness evidence
 
+**T226 PARTIAL.** The compiled A64 hooks detect post-accounting loss with
+a test sink. Paired JIT captures and the injected loss through the desktop
+logger remain open. [Scope and checks](research/xenia-edge-mac-activation.md).
+
 **T225 CLOSED, 2026-12-13.** Both synthetic A64 controls passed on Apple
 Silicon, including ordered PCs, thread identity, target data and replay.
 [T225 evidence](research/xenia-edge-mac-activation.md). Independent logging

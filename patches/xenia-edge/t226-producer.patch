@@ -1,0 +1,46 @@
+--- a/src/xenia/cpu/backend/a64/a64_tracers.cc
++++ b/src/xenia/cpu/backend/a64/a64_tracers.cc
+@@ -10,6 +10,7 @@
+ #include "xenia/cpu/backend/a64/a64_tracers.h"
+
+ #include <cstring>
++#include "edge_integrity.h"
+
+ #include "xenia/base/logging.h"
+ #include "xenia/base/vec128.h"
+@@ -123,7 +124,15 @@
+
+ void TraceString(void* raw_context, const char* str) {
+   auto ppc_context = reinterpret_cast<ppc::PPCContext*>(raw_context);
++  auto& capture = t226::capture;
++  const bool was_done = capture.done;
++  if (capture.instruction(ppc_context->thread_id, str)) {
++    DPRINT("T226 BEGIN {} tid={:08X}\n", capture.window, capture.thread);
++  }
+   IPRINT(str);
++  if (!was_done && capture.done) {
++    DPRINT("T226 END {} tid={:08X}\n", capture.window, capture.thread);
++  }
+   IFLUSH();
+ }
+
+@@ -211,6 +220,9 @@
+ }
+ void TraceMemoryLoadI32(void* raw_context, uint64_t location, uint32_t value) {
+   auto ppc_context = reinterpret_cast<ppc::PPCContext*>(raw_context);
++  if (t226::capture.scalar(ppc_context->thread_id, 'L', location, value)) {
++    return;
++  }
+   DPRINT("scalar32 load pc={:08X} tid={:08X} ea={:08X} value={:08X}\n",
+          static_cast<uint32_t>(location >> 32), ppc_context->thread_id,
+          static_cast<uint32_t>(location), value);
+@@ -251,6 +263,9 @@
+ }
+ void TraceMemoryStoreI32(void* raw_context, uint64_t location, uint32_t value) {
+   auto ppc_context = reinterpret_cast<ppc::PPCContext*>(raw_context);
++  if (t226::capture.scalar(ppc_context->thread_id, 'S', location, value)) {
++    return;
++  }
+   DPRINT("scalar32 store pc={:08X} tid={:08X} ea={:08X} value={:08X}\n",
+          static_cast<uint32_t>(location >> 32), ppc_context->thread_id,
+          static_cast<uint32_t>(location), value);

@@ -87,7 +87,8 @@ python -c 'import mako, packaging, yaml, unicorn; print("Unicorn", unicorn.__ver
     meson --version
     ninja --version
     python -m pip list
-    shasum -a 256 "$patch" "$capture_patch"
+    shasum -a 256 "$patch" "$capture_patch" "$repo/patches/xenia-edge/t226-producer.patch" \
+        "$repo/tests/trace-evidence/edge_integrity.h"
 } > "$out/tool-versions.log"
 
 # Exclude only root build outputs. Edge tracks tools/build and submodule build directories.
@@ -124,6 +125,8 @@ git apply --check "$patch"
 git apply "$patch"
 git apply --check "$capture_patch"
 git apply "$capture_patch"
+git apply "$repo/patches/xenia-edge/t226-producer.patch"
+cp "$repo/tests/trace-evidence/edge_integrity.h" src/xenia/cpu/backend/a64/
 python xenia-build.py slang
 python xenia-build.py msc
 verify_converter "$PWD"
@@ -175,27 +178,36 @@ pcs=$(python "$probe" pcs)
 python - "$exe" "$out" "$pcs" <<'PY'
 from pathlib import Path
 import json
+import os
+import secrets
 import subprocess
 import sys
 import time
 
 binary, base, pcs = sys.argv[1:]
 base = Path(base)
-for case in ("pass", "mismatch"):
+for case in ("pass", "mismatch", "loss"):
+    fixture = "pass" if case == "loss" else case
+    window = secrets.token_hex(16)
+    env = os.environ.copy()
+    env.pop("T226_DROP_STACK", None)
+    if case == "loss":
+        env["T226_DROP_STACK"] = "1"
     profile = base / case
     profile.mkdir()
+    env.update(T226_WINDOW=window, T226_RECEIPT=str(profile / "producer.txt"))
     logfile = profile / "xenia.log"
     args = [
         binary, f"--storage_root={profile}", f"--log_file={logfile}",
         "--t225_skip_profile_prompt=true", "--gpu=null", "--apu=nop", "--hid=nop", "--discord=false",
         "--apply_patches=false", "--apply_title_update=false",
         "--cpu_trace_mask=3", "--log_level=3", "--flush_log=true",
-        f"--log_lr_at_instruction={pcs}", str(base / "fixtures" / f"{case}.xex"),
+        f"--log_lr_at_instruction={pcs}", str(base / "fixtures" / f"{fixture}.xex"),
     ]
     start = time.monotonic()
     stop = "host_exit"
     with (profile / "stdout.log").open("wb") as output:
-        with subprocess.Popen(args, cwd=profile, stdout=output, stderr=output) as child:
+        with subprocess.Popen(args, cwd=profile, env=env, stdout=output, stderr=output) as child:
             try:
                 deadline = start + 30
                 while True:
@@ -220,7 +232,7 @@ for case in ("pass", "mismatch"):
                     except subprocess.TimeoutExpired:
                         child.kill()
                         child.wait()
-            result = {"stop": stop, "host_returncode": child.returncode,
+            result = {"window": window, "stop": stop, "host_returncode": child.returncode,
                       "seconds": round(time.monotonic() - start, 3)}
             (profile / "run.json").write_text(json.dumps(result) + "\n", encoding="utf-8")
             print(f"{case}: {result}")
@@ -230,7 +242,12 @@ PY
     for case in pass mismatch; do
         if [[ -f "$out/$case/xenia.log" ]]; then
             if python -u "$probe" verify "$out/$case/xenia.log" "$case" --jit a64 --receipt "$out/$case/run.json"; then
-                echo "CASE_${case}=PASS"
+                if python -u "$repo/tests/trace-evidence/edge_integrity.py" "$out/$case" "$case"; then
+                    echo "CASE_${case}=PASS"
+                else
+                    echo "CASE_${case}=FAIL integrity"
+                    status=1
+                fi
             else
                 echo "CASE_${case}=FAIL"
                 status=1
@@ -240,5 +257,6 @@ PY
             status=1
         fi
     done
+    python -u "$repo/tests/trace-evidence/edge_integrity.py" "$out/loss" loss || status=1
     exit "$status"
 ) 2>&1 | tee "$out/verifier.log"

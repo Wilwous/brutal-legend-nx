@@ -56,11 +56,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--a64-archive", type=Path)
     parser.add_argument("--plan-only", action="store_true")
     args = parser.parse_args()
     build = args.build.resolve()
     fresh = args.output.resolve() / APP
     link, converter, sign = link_plan(build, fresh)
+    if args.a64_archive:
+        index = link.index("obj/macOS/Release/libxenia-cpu-backend-a64.a")
+        link[index] = str(args.a64_archive.resolve(strict=True))
     print(shlex.join(link), flush=True)
     print(shlex.join(sign), flush=True)
     if args.plan_only:

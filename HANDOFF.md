@@ -1,8 +1,8 @@
-# T225 closure on Apple Silicon
+# Apple Silicon synthetic trace integrity
 
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
-`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 CLOSED at a47b32a. T226 is the next scoped check.**
+`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 CLOSED at a47b32a. T226 PARTIAL.**
 
 ## Established evidence
 
@@ -25,6 +25,7 @@ outside this experiment. Its separate baseline and patch sets live in
 [SDK locks](tools/sdk/README.md).
 
 ```sh
+python3 tests/trace-evidence/test_edge_integrity.py
 python3 tests/trace-evidence/test_trace.py
 python3 tests/trace-evidence/test_edge_xex_probe.py
 bash -n tests/trace-evidence/edge_mac_trace.sh
@@ -32,7 +33,14 @@ git -C "$EDGE_SOURCE" apply --check "$PWD/patches/xenia-edge/t205-a64-scalar32.p
 python3 tools/check_public_tree.py
 ```
 
-## Next authorized experiment only
+## T226 only
+
+Recheck the incremental archive with [the builder](tests/trace-evidence/edge_accounting_build.py)
+and use the desktop relink workflow with the new archive. Preserve every old
+bundle. Use the existing configured tree, signed dependency and pinned venv.
+Only the tracer object changed. The host hook test used a substitute sink.
+The three fresh desktop profiles must still pass through the real logger.
+The full launcher below is the clean-source fallback only.
 
 Use a logged-in Apple Silicon desktop terminal. Verify Xcode, macOS SDK,
 Metal and metallib first. Provide the required submodules including recursive
@@ -51,6 +59,9 @@ bash tests/trace-evidence/edge_mac_trace.sh "$EDGE_SOURCE" "$RUN"
 for case_name in pass mismatch; do
   python3 tests/trace-evidence/edge_xex_probe.py verify "$RUN/$case_name/xenia.log" "$case_name" --jit a64 --receipt "$RUN/$case_name/run.json"
 done
+for case_name in pass mismatch loss; do
+  python3 tests/trace-evidence/edge_integrity.py "$RUN/$case_name" "$case_name"
+done
 ```
 
 Require matching input hashes, both oracle results, a signed arm64 executable
@@ -58,7 +69,10 @@ with recorded digest and both run.json stop values equal to
 `main_guest_exit_logged`. Require guest exits 0 and 1 respectively, exact
 ordered PCs including the mismatch target, matching thread and window, six
 accesses versus two reads with no stores, and replay agreement. Preserve
-driver, build, binary, oracle and verifier logs and both profiles privately.
+driver, build, binary, oracle and verifier logs and all three profiles privately.
+Require matching producer and sink sequences for pass and mismatch, plus
+rejection of the specific accounted stack store loss in the fault control.
+Keep each producer.txt alongside run.json and xenia.log.
 A host termination code alone proves nothing about guest completion.
 
 Stop on failed preflight, missing receipt, deadline, premature host exit,
