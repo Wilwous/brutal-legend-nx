@@ -133,6 +133,35 @@ only the empty-profile prompt for these runs. Default behavior is preserved.
 The changes still require a new desktop pair. Do not reuse the previous
 profiles or treat this failure as a game startup result.
 
+## Incremental build at 3dfd6fd
+
+Seven build steps completed, including the two patched translation units.
+The new arm64 executable had SHA-256
+`9cdf9e1dc5d0bf8cc45015f203fae07db4bd6e3ad2d186da29396ed72e1f1a09`.
+Strict deep verification rejected Contents/MacOS/xenia.log before the
+driver started either child. The copied log matched the earlier bundle byte
+for byte and appeared in the new resource seal. The wrapper redirected
+the error to binary.log. Neither fixture has a new run receipt or replay.
+File integrity alone does not establish a successful launch.
+
+For a matching configured Ninja tree, [edge_relink.py](../../tests/trace-evidence/edge_relink.py)
+reuses the Release link inputs with a fresh destination. Stage only Info.plist
+and the application icon, install the pinned framework, sign using the build
+recipe and require strict deep verification before running the pair. Keep
+the previous bundles and receipts unchanged.
+
+The first mismatch trace recorded 32-bit loads at PCs 82010018 and 82010020
+with addresses 11223344 and AABBCCE1 instead of 8202FFFC and 82030000.
+The effective addresses were filtered out before replay. The validator now
+checks probe PCs before range filtering, while allowing unrelated stack traffic.
+The emitter maps guest GPRs to x22–x28. Its scalar load path now computes
+a 32-bit guest address in w1 before the load, packs the PC into the upper
+half of x1 and passes the endian-adjusted value in w2. The native thunk
+uses x0 for the context and forwards those arguments. Store tracing still
+uses a post-store readback. This source audit and the compiled flag do not
+prove the dynamic address, prompt behaviour or guest semantics. Verify both
+fresh controls on one executable before accepting either fix.
+
 ## Measured coverage and unknowns
 
 The validator checks instruction PCs inside the single guest's capture

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 
+from edge_relink import stage_bundle
 from edge_xex_probe import ACCESSES, DATA, END_PC, ENTRY, MISMATCH_PC, validate_accesses, validate_jit, validate_receipt
 
 
@@ -94,8 +95,33 @@ class MacCapture(unittest.TestCase):
         for event in ACCESSES[:2]:
             wrong = event.value + event.address - DATA
             log = log.replace(f"ea={event.address:08X}", f"ea={wrong:08X}")
-        with self.assertRaisesRegex(ValueError, "scalar data events"):
+        with self.assertRaisesRegex(ValueError, r"pc=82010018 .*ea=11223344 expected=8202FFFC"):
             validate_jit(log, True, "a64")
+
+    def test_stray_bad_ea_cannot_hide_behind_valid_pair(self):
+        log = sample_record(True)
+        row = next(r for r in log.splitlines() if "scalar32 load pc=82010020" in r)
+        bad = row.replace("ea=82030000", "ea=AABBCCE1")
+        with self.assertRaisesRegex(ValueError, "ea=AABBCCE1 expected=82030000"):
+            validate_jit(log.replace(row, bad + "\n" + row), True, "a64")
+        stack = row.replace("pc=82010020", "pc=82010000").replace("ea=82030000", "ea=7004FED0")
+        validate_jit(log.replace(row, stack + "\n" + row), True, "a64")
+
+    def test_relink_never_inherits_runtime_log_or_signature(self):
+        with tempfile.TemporaryDirectory() as work:
+            old, new = Path(work) / "old.app", Path(work) / "new.app"
+            for name in ("Info.plist", "Resources/AppIcon.icns", "MacOS/Xenia-edge",
+                         "MacOS/xenia.log", "_CodeSignature/CodeResources"):
+                item = old / "Contents" / name
+                item.parent.mkdir(parents=True, exist_ok=True)
+                item.write_text(name)
+            stage_bundle(old, new)
+            self.assertEqual(list((new / "Contents/MacOS").iterdir()), [])
+            self.assertFalse((new / "Contents/_CodeSignature").exists())
+            self.assertTrue((new / "Contents/Resources/AppIcon.icns").is_file())
+            self.assertTrue((old / "Contents/MacOS/xenia.log").exists())
+            with self.assertRaises(FileExistsError):
+                stage_bundle(old, new)
 
     def test_capture_patch_order_and_opt_in(self):
         here = Path(__file__).parent

@@ -165,9 +165,9 @@ exe="$app/Contents/MacOS/Xenia-edge"
     file "$exe"
     test "$(lipo -archs "$exe")" = arm64
     shasum -a 256 "$exe"
-    codesign --verify --deep --strict --verbose=2 "$app"
+    codesign --verify --deep --strict --verbose=2 "$app" || { cat "$out/binary.log" >&3; exit 1; }
     otool -L "$exe"
-} > "$out/binary.log" 2>&1
+} 3>&2 > "$out/binary.log" 2>&1
 pcs=$(python "$probe" pcs)
 
 # Direct terminal launch keeps the actual child PID and an isolated cwd.
@@ -229,7 +229,12 @@ PY
     status=0
     for case in pass mismatch; do
         if [[ -f "$out/$case/xenia.log" ]]; then
-            python "$probe" verify "$out/$case/xenia.log" "$case" --jit a64 --receipt "$out/$case/run.json" || status=1
+            if python -u "$probe" verify "$out/$case/xenia.log" "$case" --jit a64 --receipt "$out/$case/run.json"; then
+                echo "CASE_${case}=PASS"
+            else
+                echo "CASE_${case}=FAIL"
+                status=1
+            fi
         else
             printf '%s: no Xenia log. See %s/%s/stdout.log and run.json.\n' "$case" "$out" "$case"
             status=1

@@ -2,7 +2,7 @@
 
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
-`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 PARTIAL. Rebuild the two changed units and rerun both controls. Hold T226.**
+`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 PARTIAL. Relink into a clean bundle and run both controls. Hold T226.**
 
 ## Established evidence
 
@@ -22,8 +22,12 @@ T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
   subsequently confirmed both signature checks passed in ordinary Terminal.
   Desktop build 57544a7 passed arm64 and signature checks. The positive
   attempt timed out at the empty-profile prompt. Mismatch reached guest exit 1
-  but logged incorrect addresses. Apply both patches in launcher order.
-  Keep original evidence separate and use fresh profiles for the retry.
+  but logged incorrect addresses. At 3dfd6fd both changes compiled, but the
+  copied app contained a stale MacOS/xenia.log. Strict verification failed
+  before either guest started. Do not copy a previously launched app.
+  Reuse the patched objects with [edge_relink.py](tests/trace-evidence/edge_relink.py)
+  and the launcher verification and capture steps. Keep both prior sessions
+  intact. Only use the full build command below if the objects are unavailable.
 
 ## Focused checks
 

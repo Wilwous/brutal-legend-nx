@@ -168,9 +168,17 @@ def validate_checkpoints(log, mismatch):
 
 
 def validate_accesses(events, mismatch):
+    check_access_sequence(events, mismatch)
+    replay_accesses(events, mismatch)
+
+
+def check_access_sequence(events, mismatch):
     expected = ACCESSES[:2] if mismatch else ACCESSES
     if tuple(events) != expected:
         raise ValueError(f"scalar data events differ from the oracle: {events!r}")
+
+
+def replay_accesses(events, mismatch):
     memory = {DATA: INITIAL[0], DATA + 4: INITIAL[1]}
     for event in events:
         if event.direction == "write":
@@ -183,21 +191,30 @@ def validate_accesses(events, mismatch):
 
 def validate_receipt(receipt):
     if not isinstance(receipt, dict) or receipt.get("stop") != "main_guest_exit_logged":
-        raise ValueError("missing complete main guest exit receipt")
+        raise ValueError(f"missing complete main guest exit receipt: {receipt!r}")
     code = receipt.get("host_returncode")
     # The watcher sends SIGTERM after observing the main guest exit.
     if type(code) is not int or code not in (0, -15):
-        raise ValueError("unexpected host exit or forced kill")
+        raise ValueError(f"unexpected host exit or forced kill: {code!r}")
 
 
 def validate_jit(log, mismatch, arch):
+    events = check_jit_sequence(log, mismatch, arch)
+    replay_accesses(events, mismatch)
+
+
+def check_jit_sequence(log, mismatch, arch):
     thread_id, thread_handle, start, finish = guest_run(log, mismatch)
     last_pc = None
     pcs = []
     events = []
+    target_pcs = {event.pc: event for event in ACCESSES}
     for row in TRACE.finditer(log):
         handle, line = row.groups()
+        scalar = SCALAR32.fullmatch(line.strip())
         if int(handle, 16) != thread_handle:
+            if scalar and int(scalar[2], 16) in target_pcs:
+                raise ValueError(f"unexpected handle={handle} for {line.strip()}")
             continue
         in_window = start <= row.start() < finish
         instruction = PC.match(line)
@@ -208,11 +225,18 @@ def validate_jit(log, mismatch, arch):
                     raise ValueError("probe instruction outside the guest window")
                 pcs.append(last_pc)
             continue
-        scalar = SCALAR32.fullmatch(line.strip())
         if scalar:
             operation, pc_text, tid_text, address_text, value_text = scalar.groups()
             pc, tid, address, value = (int(part, 16) for part in
                                        (pc_text, tid_text, address_text, value_text))
+            # A corrupted address must not make a probe access disappear.
+            # Ignore unrelated stack setup outside the probe's load/store PCs.
+            target = target_pcs.get(pc)
+            if target and address != target.address:
+                raise ValueError(
+                    f"scalar data events differ: {operation}32 pc={pc:08X} "
+                    f"tid={tid:08X} handle={handle} ea={address:08X} "
+                    f"expected={target.address:08X} value={value:08X}")
             if DATA <= address < DATA + 8:
                 if not in_window or arch != "a64" or pc != last_pc or tid != thread_id:
                     raise ValueError("A64 scalar record disagrees with window, instruction or thread")
@@ -237,7 +261,8 @@ def validate_jit(log, mismatch, arch):
         expected_pcs.append(MISMATCH_PC)
     if pcs != expected_pcs:
         raise ValueError("instruction trace is missing, reordered or outside the expected window")
-    validate_accesses(events, mismatch)
+    check_access_sequence(events, mismatch)
+    return events
 
 
 def verify_oracle(image, mismatch):
@@ -314,8 +339,11 @@ def main():
         tid, handle = validate_checkpoints(log, mismatch)
         print(f"PASS {args.case}: guest tid={tid}, handle={handle:08X}, register checkpoints and exit")
         if args.jit:
-            validate_jit(log, mismatch, args.jit)
-            print(f"PASS {args.case}: {args.jit} JIT instruction window, scalar accesses and replay")
+            events = check_jit_sequence(log, mismatch, args.jit)
+            print(f"VALIDATOR_{args.case}=PASS backend={args.jit} guest_exit={int(mismatch)} "
+                  f"accesses={len(events)} writes={sum(e.direction == 'write' for e in events)}")
+            replay_accesses(events, mismatch)
+            print(f"REPLAY_{args.case}=PASS")
 
 
 if __name__ == "__main__":
