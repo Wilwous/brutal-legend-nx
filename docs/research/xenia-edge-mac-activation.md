@@ -58,6 +58,42 @@ control's `xenia.log` and `run.json`. Until they exist, ARM64 tool versions,
 build/link result, instrumented binary hash and outcomes of both Mac XEX
 runs are unavailable.
 
+## Closure attempt, 2026-12-13
+
+**BLOCKED before compilation.** The active Apple Silicon desktop and pinned
+checkout passed the launcher checks through Metal discovery. The instrumentation
+patch applied in check-only mode. Xcode 27.2 (27B52) installed the matching
+Metal component through Components. A local adapter selected its mounted
+compiler (32023.922) and linker with macOS SDK 27.2. A new small compute
+kernel produced AIR and a MetalLib file. This tests the toolchain only.
+
+The pinned release URLs supplied Slang 2026.8 for macOS aarch64 and Metal
+Shader Converter 4.0-beta2. Slang reported the requested version. Strict
+codesign verification of the converter returned CSSMERR_TP_NOT_TRUSTED
+for arm64. The same error occurred on the mounted Apple compiler and
+the system true utility. This points to a trust evaluation problem in
+the session. The converter's authenticity remains unverified.
+
+Upstream verifies a fresh download but returns early for a cache hit.
+The launcher now checks a cached converter before copying and checks the
+build copy after acquisition. A focused regression covers rejection and
+success with a simulated verifier. No changes were made to the oracle.
+No application, guest exits, JIT records, replay results or process
+receipts were produced by this attempt.
+
+Next, in a normal desktop session with working system trust evaluation,
+run the system control and verify the same converter before any build.
+
+```sh
+codesign --verify --strict /usr/bin/true
+codesign --verify --strict -R='anchor apple and identifier "com.apple.libmetalirconverter"' "$EDGE_SOURCE/.metal-shader-converter/4.0-beta2/libmetalirconverter.dylib"
+```
+
+If only the library fails, stop and investigate the release and signature.
+Do not re-sign it. If both succeed, follow the [handoff](../../HANDOFF.md)
+with a fresh directory. Preserve the outer launcher log even on preflight
+failure. The following coverage assessment concerns the original cycle.
+
 ## Measured coverage and unknowns
 
 The validator checks instruction PCs inside the single guest's capture

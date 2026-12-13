@@ -45,6 +45,19 @@ if ! xcrun --sdk macosx metal --version || ! xcrun --sdk macosx --find metallib;
     printf 'The selected Xcode toolchain needs its Metal component. See the pinned Edge macOS build instructions.\n' >&2
     exit 2
 fi
+# Edge's msc command returns early on a cache hit. Apply the same strict
+# verification before copying a cached library and before using the build copy.
+verify_converter() {
+    local library="$1/.metal-shader-converter/4.0-beta2/libmetalirconverter.dylib"
+    if [[ -L "$library" || ! -f "$library" ]] ||
+       ! codesign --verify --strict -R='anchor apple and identifier "com.apple.libmetalirconverter"' "$library"; then
+        echo "Metal Shader Converter verification failed. Stopping before build." >&2
+        return 1
+    fi
+}
+if [[ -e "$source_dir/.metal-shader-converter/4.0-beta2/libmetalirconverter.dylib" ]]; then
+    verify_converter "$source_dir"
+fi
 git -C "$source_dir" apply --check "$patch"
 mkdir "$output_arg"
 out=$(cd "$output_arg" && pwd -P)
@@ -100,6 +113,7 @@ git apply --check "$patch"
 git apply "$patch"
 python xenia-build.py slang
 python xenia-build.py msc
+verify_converter "$PWD"
 python "$probe" generate "$PWD" "$out/fixtures"
 (
     cd "$out/fixtures"

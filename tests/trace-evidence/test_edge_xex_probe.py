@@ -4,6 +4,9 @@
 """Check known corruption and truncation cases for the scalar Edge oracle."""
 
 from dataclasses import replace
+from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
 from edge_xex_probe import ACCESSES, DATA, END_PC, ENTRY, MISMATCH_PC, validate_accesses, validate_jit
@@ -82,6 +85,25 @@ class ScalarOracle(unittest.TestCase):
         log = sample_record(True).replace(f"{MISMATCH_PC:08X} 60000000", "820100A8 60000000")
         with self.assertRaises(ValueError):
             validate_jit(log, True, "a64")
+
+
+class ConverterPreflight(unittest.TestCase):
+    def test_cache_hit_requires_verified_converter(self):
+        launcher = Path(__file__).with_name("edge_mac_trace.sh").read_text()
+        guard = launcher[launcher.index("verify_converter()"):launcher.index('git -C "$source_dir" apply')]
+        self.assertIn('python xenia-build.py msc\nverify_converter "$PWD"', launcher)
+        with tempfile.TemporaryDirectory() as root:
+            library = Path(root) / ".metal-shader-converter/4.0-beta2/libmetalirconverter.dylib"
+            library.parent.mkdir(parents=True)
+            library.touch()
+            for code in (1, 0):
+                script = ('set -eu\nsource_dir=$1\ncodesign() { echo called; return ' +
+                          str(code) + '; }\n' + guard + 'echo ready\n')
+                result = subprocess.run(["bash", "-c", script, "test", root],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, code)
+                self.assertIn("called", result.stdout)
+                self.assertEqual("ready" in result.stdout, code == 0)
 
 
 if __name__ == "__main__":
