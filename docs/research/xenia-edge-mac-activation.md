@@ -94,6 +94,24 @@ Do not re-sign it. If both succeed, follow the [handoff](../../HANDOFF.md)
 with a fresh directory. Preserve the outer launcher log even on preflight
 failure. The following coverage assessment concerns the original cycle.
 
+## Desktop execution follow-up
+
+The operator reported exit 0 for the system control and explicit Apple
+converter requirement in ordinary macOS Terminal. The managed session result
+is therefore context-specific. Its underlying cause remains unknown.
+
+The launcher now requests clone copies on APFS to avoid duplicating the
+prepared source blocks. Filesystems without clone support can require a full
+copy. Only root build outputs and scratch directories are omitted. The build
+and profiles still need separate free space.
+
+A valid final log alone previously allowed a late exit after the watcher
+deadline to pass validation. Both A64 checks now require the matching run.json
+with main_guest_exit_logged and a reaped host (normal exit 0 or SIGTERM
+after capture). Guest status remains independently checked in the log.
+The negative control still requires guest exit 1. No paired execution result
+has been established yet.
+
 ## Measured coverage and unknowns
 
 The validator checks instruction PCs inside the single guest's capture

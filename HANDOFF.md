@@ -2,7 +2,7 @@
 
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
-`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 BLOCKED at converter verification. Hold T226.**
+`3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 pending desktop ARM64 run. Hold T226.**
 
 ## Established evidence
 
@@ -18,7 +18,9 @@ T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
   The earlier temporary run is missing. On 2026-12-13 Metal compiled and linked
   a fresh shader, and Slang reported 2026.8. The launcher stopped before build
   at converter signature verification. See the T225 closure record below
-  the Mac execution instructions in the linked research note.
+  the Mac execution instructions in the linked research note. The operator
+  subsequently confirmed both signature checks passed in ordinary Terminal.
+  Use that desktop context. The launcher retains both converter checks.
 
 ## Focused checks
 
@@ -52,7 +54,7 @@ xcrun --sdk macosx --find metallib
 codesign --verify --strict /usr/bin/true
 bash tests/trace-evidence/edge_mac_trace.sh "$EDGE_SOURCE" "$RUN"
 for case_name in pass mismatch; do
-  python3 tests/trace-evidence/edge_xex_probe.py verify "$RUN/$case_name/xenia.log" "$case_name" --jit a64
+  python3 tests/trace-evidence/edge_xex_probe.py verify "$RUN/$case_name/xenia.log" "$case_name" --jit a64 --receipt "$RUN/$case_name/run.json"
 done
 ```
 

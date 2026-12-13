@@ -91,8 +91,18 @@ python -c 'import mako, packaging, yaml, unicorn; print("Unicorn", unicorn.__ver
 
 # Exclude only root build outputs. Edge tracks tools/build and submodule build directories.
 mkdir "$out/edge-source"
-rsync -a --exclude='/build/' --exclude='/build-*/' --exclude='/scratch/' \
-    "$source_dir/" "$out/edge-source/"
+# Clone files on APFS. Copy symlinks as links, never share writable inodes.
+(
+    shopt -s dotglob nullglob
+    entries=()
+    for entry in "$source_dir"/*; do
+        case "${entry##*/}" in
+            build|build-*|scratch) if [[ -d "$entry" ]]; then continue; fi ;;
+        esac
+        entries+=("$entry")
+    done
+    /bin/cp -cRP "${entries[@]}" "$out/edge-source/"
+)
 cd "$out/edge-source"
 # Use the upstream macOS dependency set and reuse initialized submodules.
 submodule_paths=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | cut -d ' ' -f 2-)
@@ -216,7 +226,7 @@ PY
     status=0
     for case in pass mismatch; do
         if [[ -f "$out/$case/xenia.log" ]]; then
-            python "$probe" verify "$out/$case/xenia.log" "$case" --jit a64 || status=1
+            python "$probe" verify "$out/$case/xenia.log" "$case" --jit a64 --receipt "$out/$case/run.json" || status=1
         else
             printf '%s: no Xenia log. See %s/%s/stdout.log and run.json.\n' "$case" "$out" "$case"
             status=1

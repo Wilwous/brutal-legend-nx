@@ -4,6 +4,7 @@
 """Generate original XEX controls and verify Edge's bounded guest observations."""
 
 import argparse
+import json
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -180,6 +181,15 @@ def validate_accesses(events, mismatch):
         raise ValueError("scalar replay has unexpected final memory")
 
 
+def validate_receipt(receipt):
+    if not isinstance(receipt, dict) or receipt.get("stop") != "main_guest_exit_logged":
+        raise ValueError("missing complete main guest exit receipt")
+    code = receipt.get("host_returncode")
+    # The watcher sends SIGTERM after observing the main guest exit.
+    if type(code) is not int or code not in (0, -15):
+        raise ValueError("unexpected host exit or forced kill")
+
+
 def validate_jit(log, mismatch, arch):
     thread_id, thread_handle, start, finish = guest_run(log, mismatch)
     last_pc = None
@@ -281,6 +291,7 @@ def main():
     verify = subcommands.add_parser("verify")
     verify.add_argument("log", type=Path)
     verify.add_argument("case", choices=("pass", "mismatch"))
+    verify.add_argument("--receipt", type=Path)
     verify.add_argument("--jit", choices=("a64", "x64"))
     oracle = subcommands.add_parser("oracle")
     oracle.add_argument("image", type=Path)
@@ -296,6 +307,8 @@ def main():
         for name in ("pass", "mismatch"):
             (args.output / f"{name}.xex").write_bytes(make_image(args.source.resolve(), name == "mismatch"))
     else:
+        if args.receipt is not None:
+            validate_receipt(json.loads(args.receipt.read_text(encoding="utf-8")))
         log = args.log.read_text(encoding="utf-8", errors="replace")
         mismatch = args.case == "mismatch"
         tid, handle = validate_checkpoints(log, mismatch)

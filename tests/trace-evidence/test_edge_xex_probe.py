@@ -6,10 +6,11 @@
 from dataclasses import replace
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
-from edge_xex_probe import ACCESSES, DATA, END_PC, ENTRY, MISMATCH_PC, validate_accesses, validate_jit
+from edge_xex_probe import ACCESSES, DATA, END_PC, ENTRY, MISMATCH_PC, validate_accesses, validate_jit, validate_receipt
 
 
 def sample_record(mismatch=False):
@@ -85,6 +86,36 @@ class ScalarOracle(unittest.TestCase):
         log = sample_record(True).replace(f"{MISMATCH_PC:08X} 60000000", "820100A8 60000000")
         with self.assertRaises(ValueError):
             validate_jit(log, True, "a64")
+
+
+class MacCapture(unittest.TestCase):
+    def test_receipt_requires_guest_completion_and_clean_reap(self):
+        for code in (0, -15):
+            validate_receipt(dict(stop="main_guest_exit_logged", host_returncode=code))
+        for stop, code in (("deadline", -15), ("host_exit", 0), ("main_guest_exit_logged", -9),
+                           ("main_guest_exit_logged", -6), ("main_guest_exit_logged", None)):
+            with self.assertRaises(ValueError):
+                validate_receipt(dict(stop=stop, host_returncode=code))
+        launcher = Path(__file__).with_name("edge_mac_trace.sh").read_text()
+        self.assertIn('--jit a64 --receipt "$out/$case/run.json"', launcher)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS clone copy")
+    def test_clone_isolated_with_nested_build(self):
+        script = Path(__file__).with_name("edge_mac_trace.sh").read_text()
+        copy = script[script.index('mkdir "$out/edge-source"'):script.index('cd "$out/edge-source"')]
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            src, dst = root / "input path", root / "edge-source"
+            for name in (".git", "build", "scratch", "build-old", "tools/build"):
+                (src / name).mkdir(parents=True)
+            (src / "tools/build/file").write_text("original")
+            (src / "alias").symlink_to("tools/build/file")
+            subprocess.run(["bash", "-ec", 'source_dir=$1; out=$2\n' + copy,
+                            "test", str(src), work], check=True)
+            self.assertEqual(sorted(p.name for p in dst.iterdir()), [".git", "alias", "tools"])
+            self.assertTrue((dst / "alias").is_symlink())
+            (dst / "alias").write_text("changed")
+            self.assertEqual((src / "tools/build/file").read_text(), "original")
 
 
 class ConverterPreflight(unittest.TestCase):
