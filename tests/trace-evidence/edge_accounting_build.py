@@ -21,7 +21,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def prepare(build, destination):
+def prepare(build, destination, store=None):
     edge = build.parent / 'edge-source'
     if subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=edge, text=True).strip() != (
             '218284ca4e14aa8a12989ea67441d4a8216eaf5e'):
@@ -45,6 +45,15 @@ def prepare(build, destination):
     source = destination / SOURCE
     inputs = [edge / SOURCE, PATCH, HERE / 'edge_integrity.h', Path(__file__),
               build / 'CMakeFiles/impl-Release.ninja'] + [build / x for x in ar[3:] if x != old]
+    if store:
+        # Keep the verified T227 memory emitter, replacing only the tracer.
+        memory, = [x for x in ar[3:] if x.endswith('/a64_seq_memory.cc.o')]
+        obj227 = store/'a64_seq_memory.cc.o'
+        lock227 = json.loads((store/'store.json').read_text())
+        if digest(obj227) != lock227[str(obj227)]:
+            raise ValueError('T227 object mismatch')
+        ar[ar.index(memory)] = str(obj227)
+        inputs.extend([obj227, store/'store.json'])
     hashes = {str(p): digest(p) for p in inputs}
     lock = destination / 'inputs.json'
     if lock.exists():
@@ -77,5 +86,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('build', type=Path)
     parser.add_argument('destination', type=Path)
+    parser.add_argument('--store', type=Path)
     args = parser.parse_args()
-    prepare(args.build.resolve(), args.destination.resolve())
+    prepare(args.build.resolve(), args.destination.resolve(), args.store.resolve() if args.store else None)

@@ -176,7 +176,7 @@ pcs=$(python "$probe" pcs)
 
 # Direct terminal launch keeps the actual child PID and an isolated cwd.
 # A separate watcher stops only this process after persisting guest exit.
-python - "$exe" "$out" "$pcs" <<'PY'
+PYTHONPATH="$repo/tests/trace-evidence" python - "$exe" "$out" "$pcs" <<'PY'
 from pathlib import Path
 import json
 import os
@@ -187,8 +187,9 @@ import time
 
 binary, base, pcs = sys.argv[1:]
 base = Path(base)
-for case in ("pass", "mismatch", "loss"):
-    fixture = "pass" if case == "loss" else case
+from edge_integrity import WINDOWS, encode
+for case, config in WINDOWS.items():
+    fixture = "mismatch" if case == "mismatch" else "pass"
     window = secrets.token_hex(16)
     env = os.environ.copy()
     env.pop("T226_DROP_STACK", None)
@@ -196,7 +197,8 @@ for case in ("pass", "mismatch", "loss"):
         env["T226_DROP_STACK"] = "1"
     profile = base / case
     profile.mkdir()
-    env.update(T226_WINDOW=window, T226_RECEIPT=str(profile / "producer.txt"))
+    spec = encode(config, window)
+    env.update(T228_SPEC=spec, T226_WINDOW=window, T226_RECEIPT=str(profile / "producer.txt"))
     logfile = profile / "xenia.log"
     args = [
         binary, f"--storage_root={profile}", f"--log_file={logfile}",
@@ -233,7 +235,7 @@ for case in ("pass", "mismatch", "loss"):
                     except subprocess.TimeoutExpired:
                         child.kill()
                         child.wait()
-            result = {"window": window, "stop": stop, "host_returncode": child.returncode,
+            result = {"spec": spec, "window": window, "stop": stop, "host_returncode": child.returncode,
                       "seconds": round(time.monotonic() - start, 3)}
             (profile / "run.json").write_text(json.dumps(result) + "\n", encoding="utf-8")
             print(f"{case}: {result}")
@@ -258,6 +260,8 @@ PY
             status=1
         fi
     done
-    python -u "$repo/tests/trace-evidence/edge_integrity.py" "$out/loss" loss || status=1
+    for case in loss bounded overflow incomplete; do
+        python -u "$repo/tests/trace-evidence/edge_integrity.py" "$out/$case" "$case" || status=1
+    done
     exit "$status"
 ) 2>&1 | tee "$out/verifier.log"

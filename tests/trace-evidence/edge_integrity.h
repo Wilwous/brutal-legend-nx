@@ -10,7 +10,19 @@ namespace t226 {
 struct Capture {
   const char* window = std::getenv("T226_WINDOW");
   const char* path = std::getenv("T226_RECEIPT");
-  uint32_t thread = 0;
+  const char* spec = std::getenv("T228_SPEC");
+  uint32_t thread = 0, entry = 0, terminal = 0, limit = 0;
+
+  Capture() {
+    const char* digits = "0123456789abcdef";
+    invalid = !path || !*path || !window || std::strlen(window) != 32 ||
+              std::strspn(window, digits) != 32 || !spec ||
+              std::strlen(spec) != 32 || std::strspn(spec, digits) != 32 ||
+              std::sscanf(spec, "%8x%8x%8x%8x", &entry, &terminal,
+                          &thread, &limit) != 4 ||
+              !thread || !entry || terminal <= entry || ((entry | terminal) & 3) ||
+              !limit || limit > 48;
+  }
   unsigned count = 0;
   bool active = false;
   bool done = false;
@@ -18,9 +30,15 @@ struct Capture {
   bool injected = false;
   char records[48][64]{};
 
+  void fail(const char* reason) {
+    active = false;
+    invalid = true;
+    persist(reason);
+  }
+
   void append(uint32_t tid, char kind, uint32_t pc, uint32_t a, uint32_t b) {
-    if (count >= 48 || tid != thread) {
-      invalid = true;
+    if (count >= limit || tid != thread) {
+      fail(tid != thread ? "THREAD" : "OVERFLOW");
       return;
     }
     std::snprintf(records[count], sizeof(records[0]), "%c %08X %08X %08X",
@@ -30,18 +48,25 @@ struct Capture {
 
   // The disassembly string is the argument to TraceString, before IPRINT.
   bool instruction(uint32_t tid, const char* text) {
-    if (!window || !path || done) return false;
+    if (invalid || done) return false;
+    if (tid != thread) {
+      if (active) fail("THREAD");
+      return false;
+    }
     unsigned pc, opcode;
     if (std::sscanf(text, "%8x %8x", &pc, &opcode) != 2 ||
         std::strlen(text) < 17 || text[8] != ' ') return false;
-    const bool begin = !active && pc == 0x82010000;
+    if (active && pc == entry) {
+      fail("REPEATED_BEGIN");
+      return false;
+    }
+    const bool begin = pc == entry;
     if (begin) {
       active = true;
-      thread = tid;
     }
     if (!active) return false;
     append(tid, 'I', pc, opcode, 0);
-    if (pc == 0x82010068 || pc == 0x820100A4) {
+    if (!invalid && pc == terminal) {
       active = false;
       done = true;
       if (!invalid) persist();
@@ -63,16 +88,17 @@ struct Capture {
     return false;
   }
 
-  void persist() const {
+  void persist(const char* error = nullptr) const {
     // A partial write or failed close must not leave a valid final receipt.
     char tmp[1024];
     int n = std::snprintf(tmp, sizeof(tmp), "%s.part", path);
     if (n < 0 || static_cast<size_t>(n) >= sizeof(tmp)) return;
     auto* f = std::fopen(tmp, "wx");
     if (!f) return;
-    std::fprintf(f, "BEGIN %s %08X\n", window, thread);
+    std::fprintf(f, "BEGIN %s %08X %s\n", window, thread, spec);
     for (unsigned i = 0; i < count; ++i) std::fprintf(f, "%s\n", records[i]);
-    std::fprintf(f, "END %s %u %u\n", window, count, unsigned(injected));
+    if (error) std::fprintf(f, "ERROR %s %s %u\n", window, error, count);
+    else std::fprintf(f, "END %s %u %u\n", window, count, unsigned(injected));
     const bool ok = !std::ferror(f);
     if (std::fclose(f) == 0 && ok) std::rename(tmp, path);
   }
