@@ -1,5 +1,12 @@
 # Apple Silicon synthetic trace integrity
 
+**T228 PARTIAL.** Build f9ce486 passed host checks. Xenia aborted in
+AppKit before guest startup. Use the private desktop launcher with fresh
+profiles on the logged-in Mac. Preserve the signed build and all evidence.
+Require pass, mismatch, loss, bounded, overflow and incomplete outcomes
+as specified in [the report](docs/research/xenia-edge-mac-activation.md).
+Use --historical only for previously saved T226/T227 receipts.
+
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
 `3680f5f744127474817e6406fd28644bc8e3b77a`. **T225 CLOSED at a47b32a. T226 CLOSED at 35384cb. T227 PASS at 733f2c79f1b0.**
@@ -69,7 +76,7 @@ bash tests/trace-evidence/edge_mac_trace.sh "$EDGE_SOURCE" "$RUN"
 for case_name in pass mismatch; do
   python3 tests/trace-evidence/edge_xex_probe.py verify "$RUN/$case_name/xenia.log" "$case_name" --jit a64 --receipt "$RUN/$case_name/run.json"
 done
-for case_name in pass mismatch loss; do
+for case_name in pass mismatch loss bounded overflow incomplete; do
   python3 tests/trace-evidence/edge_integrity.py "$RUN/$case_name" "$case_name"
 done
 ```
@@ -79,7 +86,7 @@ with recorded digest and both run.json stop values equal to
 `main_guest_exit_logged`. Require guest exits 0 and 1 respectively, exact
 ordered PCs including the mismatch target, matching thread and window, six
 accesses versus two reads with no stores, and replay agreement. Preserve
-driver, build, binary, oracle and verifier logs and all three profiles privately.
+driver, build, binary, oracle and verifier logs and all six profiles privately.
 Require matching producer and sink sequences for pass and mismatch, plus
 rejection of the specific accounted stack store loss in the fault control.
 Keep each producer.txt alongside run.json and xenia.log.

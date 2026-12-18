@@ -1,4 +1,55 @@
-# Mac Xenia Edge trace activation, T206–T227
+# Mac Xenia Edge trace activation, T206–T228
+
+## T228 PARTIAL — one bounded synthetic thread
+
+The launcher selects [a profile](../../tests/trace-evidence/edge_integrity.py)
+before spawning a fresh process. T228_SPEC consists of four lower-case
+eight-digit hex fields (entry, terminal, guest TID, limit) plus a separate
+128-bit window nonce in T226_WINDOW. Both sides check nonzero aligned PCs
+in ascending order, one nonzero thread and 1–48 records. The endpoints
+are instruction triggers, not a PC range filter. The terminal instruction
+is counted before its effects. No guest stop or register mutation is added.
+
+The producer binds the configuration to BEGIN. Only the first completed
+window can publish END. Reentry, thread change in the active TLS context
+or overflow disables capture and publishes an error instead. A partial
+file, wrong nonce, absent terminal or sink divergence rejects acceptance.
+The negative controls require their specific failure and normal guest
+semantics. Historical receipts without a spec use explicit --historical.
+
+| Profile on thread 6 | Inclusive PCs | Required outcome |
+|---|---|---|
+| Legacy pass | 82010000–82010068 | 34/34 |
+| Legacy mismatch | 82010000–820100A4 | 17/17 |
+| Loss | pass | reject 34/33 at ordinal two |
+| Bounded | 82010044–82010064 | 13/13, nine instructions and four data events |
+| Overflow | bounded, limit 12 | reject event 13 with 12 matching prefix records |
+| Incomplete | 82010044–820100A4 on pass | BEGIN only, reject missing terminal |
+
+Host tests exercised the compiled producer with a substitute sink and
+separate persisted mutations, including exact capacity, overflow, repeated
+entry, wrong thread and partial receipts. Only the tracer TU was rebuilt.
+The T227 store object was retained. The signed arm64 build at f9ce486
+had SHA-256 41116417f40cdec24ea18493e480386c7b82d56158b2bd0266634081511cd7b3.
+All six restricted launches exited with SIGABRT before guest logs. Matching
+crash reports locate the abort in AppKit registration. Desktop results pending.
+
+### Startup readiness
+
+Edge can report the selected guest's ordered hooked PCs and opcodes,
+scalar32 EA, read value or store operand, and selected register checkpoints.
+The earliest such event is only the first observed in that window. TLS
+does not establish cross-thread order, coverage before entry, or coverage
+of unhooked MMIO, atomics, vector and HLE paths. Other accesses can be
+invisible. Reject any startup inference requiring such missing coverage.
+
+The smallest next observation would pair the two regions' pre-entry owner,
+reservation, commitment, RW and initial bytes with the selected thread's
+PCR/TLS and the first hooked access. The current hooks cannot supply that
+snapshot or order provider initialization and early APC delivery against
+other observers. Independent hardware or equivalent provenance is required
+for original Xbox state and ordering. Those claims remain blocked.
+No title execution or gate change follows.
 
 ## T227 PASS — ordinary RAM store operand
 
@@ -44,15 +95,6 @@ Only successful ordinary RAM stores in these controls are in scope.
 No claims for MMIO, fault recovery, atomic/reservation operations, vectors
 or other widths. The operand says nothing about another writer, global
 order or the memory contents later.
-
-### T228 proposal only
-
-Replace fixed PC endpoints and counts with a single bounded window
-description, one selected guest thread and explicit completion criteria.
-Retain the 48-record ceiling for the initial window. Reject overflow,
-missing end or unsupported required accesses as incomplete. Record the
-supported access classes for the two startup regions and report gaps
-separately. An uncalled hook cannot be accounted for. No title run follows.
 
 ## T226 CLOSED — independent producer record
 
