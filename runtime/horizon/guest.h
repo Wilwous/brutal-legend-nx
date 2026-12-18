@@ -5,6 +5,7 @@
 #include "native.h"
 #include <rex/ppc/context.h>
 #include <memory>
+#include <optional>
 #include <cstring>
 #include <type_traits>
 namespace brutal::horizon {
@@ -32,6 +33,7 @@ class GuestThread {
   diagnostic::Trace* trace_{};
   std::unique_ptr<ModuleLife::Lease> module_lease_;std::unique_ptr<Slots::Pin> slot_lease_;
   std::vector<Space::Handle> allocations_;
+  std::optional<Space::View> initialized_pcr_,initialized_tls_;
   bool closed_{},active_{},native_pending_{};
   std::mutex mutex_;
  public:
@@ -54,6 +56,8 @@ class GuestThread {
       if(!initial.empty())space_.write(tls.address,initial);
       space_.store<uint32_t>(pcr.address,tls.address);space_.store<uint64_t>(pcr.address+0x30,pcr.address);
       space_.store<uint32_t>(tls.address+static_tls_size+slot_.index*4,seed);
+      initialized_pcr_.emplace(space_.view(pcr.address,pcr.size,Access::read));
+      initialized_tls_.emplace(space_.view(tls.address,tls.size,Access::read));
       diagnostic::emit_for(trace_,diagnostic::Kind::thread_create,module_.instance,identity);
       context.r1.u64=(stack.address+stack.size-256)&~15u;context.r2.u64=0x82020000;context.r13.u64=pcr.address;
     }catch(...){for(auto h:allocations_)space_.release(h);throw;}
@@ -94,6 +98,9 @@ class GuestThread {
         throw Error(Fault::ownership,"stack thread/module/lifetime identity");
       if(!same(t.stack,t.allocations_[0])||!same(t.pcr,t.allocations_[1])||!same(t.tls,t.allocations_[2]))
         throw Error(Fault::ownership,"altered context allocation token");
+      // Recommit can preserve a handle but erase its initialized contents.
+      t.space_.validate_readable(t.initialized_pcr_.value());
+      t.space_.validate_readable(t.initialized_tls_.value());
       const auto h=t.allocations_[0];const uint64_t high=uint64_t(h.address)+h.size,sp=t.context.r1.u64;
       if(!h.owner||!h.id||h.size<192||high>0x100000000ull||sp>UINT32_MAX||sp<uint64_t(h.address)+64||sp>high-128||(sp&15)||
          t.context.r13.u64!=t.pcr.address||t.context.r2.u64!=0x82020000||t.context.msr!=PPCContext{}.msr||

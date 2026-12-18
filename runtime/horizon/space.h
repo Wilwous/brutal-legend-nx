@@ -162,6 +162,13 @@ class Space {
     if(also_read)memory_.validate(memory_.translate(r.backing.guest+(address-r.h.address),size,Access::read),Access::read);
     memory_.validate(memory_.translate(r.backing.guest+(address-r.h.address),size,access),access);
   }
+  // Verify a previously captured mapping epoch without reading guest bytes.
+  void validate_readable(const View& v){
+    std::lock_guard lock(mutex_);auto&r=owned(v.handle);
+    if(v.backing.allocation.owner!=r.backing.owner||v.backing.allocation.id!=r.backing.id)
+      throw Error(Fault::ownership,"view backing mismatch");
+    memory_.validate(v.backing,Access::read);
+  }
   std::vector<std::byte> read(const View& v){
     std::lock_guard lock(mutex_);auto&r=owned(v.handle);diagnostic::AllocationBinding allocation(owner_,r.h.id);
     if(v.backing.allocation.owner!=r.backing.owner||v.backing.allocation.id!=r.backing.id)

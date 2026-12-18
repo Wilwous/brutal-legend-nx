@@ -37,6 +37,19 @@ int main(){try{
  no_entry([&]{step.implementation(g.context,nullptr);});
  {Scope scope(g,foundation_functions,m.identity);no_entry([&]{step.implementation(other.context,nullptr);});}
  {Scope scope(g,foundation_functions,m.identity);scope.invoke(foundation_step);++valid_entries;s.protect(stack,Permission::read);no_entry([&]{Scope::store<uint32_t>(g.context,uint32_t(saved_sp),1);});s.protect(stack,Permission::read_write);no_entry([&]{s.decommit(stack);});no_entry([&]{s.release(stack);});}
+ // Even identical PCR pointers cannot establish initialization after remap.
+ for(bool tls:{true,false}){
+  GuestThread stale(s,m,slots,token);
+  auto h=tls?stale.tls:stale.pcr;
+  auto enter=[&]{Scope scope(stale,foundation_functions,m.identity);scope.invoke(foundation_step);};
+  auto bytes=s.read(h.address,h.size);
+  s.protect(h,Permission::none);no_entry(enter);
+  s.protect(h,Permission::read_write);
+  {GuestThread::Execution valid(stale);}
+  s.decommit(h);no_entry(enter);
+  s.commit(h);s.write(h.address,bytes);no_entry(enter);
+  stale.cleanup();
+ }
  check(s.leases()==0);g.cleanup();other.cleanup();slots.release(token);check(m.close());check(s.live()==0);
  // A retired original stack is never admitted; remaining PCR/TLS are reclaimable.
  {Space stale(65536);ModuleLife mod(91);Slots ts;auto t=ts.allocate();GuestThread retired(stale,mod,ts,t);stale.release(retired.stack);no_entry([&]{Scope scope(retired,foundation_functions,mod.identity);scope.invoke(foundation_step);});retired.cleanup();check(stale.live()==0&&stale.leases()==0);ts.release(t);check(mod.close());}
