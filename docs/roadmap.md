@@ -1,7 +1,7 @@
 # Research roadmap — title readiness evidence
 
-**T227 PARTIAL.** Ordinary scalar32 stores now forward the guest operand.
-Desktop JIT evidence and the emitted argument checks are pending.
+**T227 PASS.** Ordinary scalar32 operand capture passed the scoped desktop
+JIT controls and independent producer checks. No startup gate changed.
 
 **T226 CLOSED.** Paired A64 JIT captures preserved 34/34 and 17/17 events.
 Suppressing the accounted stack store was detected at ordinal two (34/33).

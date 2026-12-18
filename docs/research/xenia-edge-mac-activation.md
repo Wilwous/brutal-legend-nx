@@ -1,6 +1,6 @@
 # Mac Xenia Edge trace activation, T206–T227
 
-## T227 PARTIAL — ordinary RAM store operand
+## T227 PASS — ordinary RAM store operand
 
 [The patch](../../patches/xenia-edge/t227-store-operand.patch) removes
 ComputeTraceAddress, the extra LDR and its endian reversal in EmitStoreI32.
@@ -30,7 +30,15 @@ the operand. All 48 executions checked the initial store, final cell,
 packed PC/EA and live input registers. The new argument suffix allowed
 only register operations. This test ends at the native call boundary.
 The incremental build dumps STR and the argument words at emission time
-without injecting guest instructions. Desktop execution remains pending.
+without injecting guest instructions. The first restricted
+launch ended during AppKit registration before guest startup. The signed
+arm64 executable at 733f2c79f1b0b0dbee35c35668d274022175b328 had SHA-256
+a0824a869971c6f585ef07ae909c7d0d7ad36ce1245e6dafc63daed30d61526c. The desktop run checked STR and register-only argument sequences
+at entry and both positive target stores. Register checkpoints, ordered
+PCs, guest exits 0/1, six/two target accesses and both replays passed.
+The real logger matched 34/34 and 17/17 records and rejected the injected
+34/33 loss at ordinal two. The competing writer was isolated to the
+standalone native control. The desktop fixtures remain single-writer.
 
 Only successful ordinary RAM stores in these controls are in scope.
 No claims for MMIO, fault recovery, atomic/reservation operations, vectors
