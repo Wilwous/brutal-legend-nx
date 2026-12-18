@@ -1,6 +1,6 @@
 # Mac Xenia Edge trace activation, T206–T228
 
-## T228 PARTIAL — one bounded synthetic thread
+## T228 PASS — one bounded synthetic thread
 
 The launcher selects [a profile](../../tests/trace-evidence/edge_integrity.py)
 before spawning a fresh process. T228_SPEC consists of four lower-case
@@ -32,7 +32,11 @@ entry, wrong thread and partial receipts. Only the tracer TU was rebuilt.
 The T227 store object was retained. The signed arm64 build at f9ce486
 had SHA-256 41116417f40cdec24ea18493e480386c7b82d56158b2bd0266634081511cd7b3.
 All six restricted launches exited with SIGABRT before guest logs. Matching
-crash reports locate the abort in AppKit registration. Desktop results pending.
+crash reports locate the abort in AppKit registration. The same signed executable then ran on the desktop with six fresh profiles.
+Legacy counts were 34/34 and 17/17 with exits 0/1. The bounded window
+matched 13/13. The checks rejected the missing stack store at 34/33,
+overflow at event 13 with a 12-record prefix and an unreachable terminal.
+Guest validators, replay, machine-code and artifact checks passed.
 
 ### Startup readiness
 

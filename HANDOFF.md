@@ -1,11 +1,7 @@
 # Apple Silicon synthetic trace integrity
 
-**T228 PARTIAL.** Build f9ce486 passed host checks. Xenia aborted in
-AppKit before guest startup. Use the private desktop launcher with fresh
-profiles on the logged-in Mac. Preserve the signed build and all evidence.
-Require pass, mismatch, loss, bounded, overflow and incomplete outcomes
-as specified in [the report](docs/research/xenia-edge-mac-activation.md).
-Use --historical only for previously saved T226/T227 receipts.
+**T228 PASS.** All six desktop controls passed at f9ce486.
+Preserve the accepted evidence. No new run is authorized.
 
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix

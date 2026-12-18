@@ -1,7 +1,6 @@
 # Research roadmap — title readiness evidence
 
-**T228 PARTIAL.** Configurable bounded capture passed host controls.
-Desktop guest evidence remains pending after an AppKit registration abort.
+**T228 PASS.** Bounded synthetic delivery and refusal controls passed.
 [Window and startup limits](research/xenia-edge-mac-activation.md).
 
 **T227 PASS.** Ordinary scalar32 operand capture passed the scoped desktop
