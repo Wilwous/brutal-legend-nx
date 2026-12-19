@@ -1,5 +1,13 @@
 # Research roadmap — title readiness evidence
 
+**T241–T260 PARTIAL at 54ca5e8.** [Native binding](research/native-image-code-binding.md)
+now pins image generations and dispatch metadata and rechecks entry TLS.
+Host matrices passed, including writable startup with 33 positive checks,
+16 refusals and 11 zero-entry controls per profile. [Switch build](research/native-image-horizon-integration.md)
+pending toolchain access. Keep historical packages. The [first boundary](research/title-compatibility-critical-path.md)
+requires independent ownership and first-observer evidence before any title
+admission. Original execution remains NO-GO. No further Edge runs needed.
+
 Synthetic startup verified at bb7d66f25690. ARM64 pass 34/34, mismatch 17/17, stack loss 34/33 rejected. Both spans checked at entry and through the terminal instruction boundary. No title authority inferred. Native PCR and TLS backing is revalidated. Original execution remains NO-GO.
 
 **T228 PASS.** Bounded synthetic delivery and refusal controls passed.

@@ -183,3 +183,50 @@ startup observations. **EXTERNAL EVIDENCE REQUIRED** under the retained T65
 acquisition decision. Historical **G4 BLOCKED, G5 UNKNOWN, G8 BLOCKED**.
 Native **N-G4 BLOCKED, N-G5 PARTIAL, N-G8 BLOCKED**.
 The cycle stops at T165. [External tracing decision](xbox-startup-tracing-feasibility.md).
+
+## T241–T260 decision for the first native boundary
+
+**NO-GO.** The contract below describes a review boundary only. No original
+image, execution token or title binding is produced. Reuse the
+[frozen walk](title-native-image-readiness.md#t3--bounded-static-readiness),
+[stack analysis](title-stack-context.md) and
+[writer ledger conclusions](title-writer-observer-contract.md).
+
+| Obligation | Classification | Local/static evidence | Minimum outstanding evidence |
+|---|---|---|---|
+| Entry and edges | VERIFIED within normal walk | Use only the frozen metadata entry. Two ranges, 20 sites, 19 dynamic instructions, one direct helper and its matched return. No ordinary imports on this path. | Bind exact source and translated boundaries to an authorized plan. Refuse any additional target or site. |
+| Stop and budget | PARTIAL | Static cutoff after store two, before the next unverified initializer. | Enforce exact sequence and a hard 19-instruction ceiling before effects. Deny missing/extra sites, escape, re-entry and continuation. Hook counts or cooperative polling alone cannot enforce this. |
+| Stack and registers | UNKNOWN live | Six saves touch 40 bytes in two intervals within a 492-byte envelope. The gap supplies no allocation proof. | Prove actual entry thread and aligned r1, nonwrapping owned RW window, nonaliasing, r2, r13, saved r28–r31 and LR, helper link and return state. Bind any other observable GPR, FPR, CTR, CR, XER and status fields or prove irrelevance. |
+| Two fixed words | BLOCKED | Two adjacent full BE32 stores, eight bytes total. Source and saved copies establish file state only. | Bind each span to its module and owner, reservation limits, committed generation, initial bytes, RW, alias set, lifetime through stop and controlled teardown. Account for the unresolved image tail and any permitted observer. |
+| Final eight bytes alone | CONDITIONALLY PROVEN | Complete constant overwrites remove the initial values from this projection under normal completion, no early reads, intervening writers, aliases or faults. | Neither the current readable interface nor the evidence excludes earlier observers. No waiver of initial bytes or write authority. |
+| PCR, TLS and provider effects | PARTIAL | Template metadata covers 28 bytes and 64 slots. Synthetic checks cover different fixtures. | Qualify the live PCR, TLS index, initialization and ownership, launch/trampoline, callbacks, early APC and module publication. Resolve effects of the 13 variable providers or prove each irrelevant across this window. |
+| Faults and rollback | BLOCKED | Host refusal, lease unwinding and stop controls exist. | Prove no externally visible partial effects or supply applicable exception dispatch, unwind and continuation semantics. Discard isolated failed state, join workers, release grants, unpublish and verify zero retained objects. Never resume past the stop. |
+
+For a future review compare ordered PCs, saved payloads and addresses, matched
+return, both BE32 transitions and unchanged neighbours, final register deltas,
+provider effects and the exact stop reason. Use an isolated result until all
+postconditions pass. A fresh native allocation may have a different host address
+if every guest-visible address, alias, permission, lifetime and observable effect
+is preserved. The local witnesses do not establish this relation. A private
+stack or a similarly named provider is insufficient.
+
+### External evidence decision
+
+No newly qualified independent source was identified in the retained acquisition
+records or startup ledgers. The later synthetic Edge observations are not an
+Xbox title trace. No device discovery or title run was performed. Historical
+equivalence remains blocked without an independent source. For the native
+boundary, an independently justified closed-world proof of every relevant
+observer and writer could substitute for matching historical internals. That
+proof is currently absent.
+
+First request a provenance-bound allocation and access history for the two
+words, from **before materialization** to the pre-initializer stop, from an
+authorized independent Xbox capture or equivalent primary record. Apply the
+[existing protocol](xbox-startup-tracing-feasibility.md) and
+[trace envelope](startup-trace-envelope.md). Include loader writes, initial
+bytes, protection changes, aliases, first observer, thread/context, provider
+publication, callbacks and APC enqueue/delivery. Require complete per-source
+accounting and order witnesses at cross-thread dependencies. Reject missing
+intervals, ambiguous order or generation reuse. Keep all raw evidence private.
+If this first dependency fails, do not advance to original execution.

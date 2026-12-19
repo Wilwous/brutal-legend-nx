@@ -1,5 +1,13 @@
 # Apple Silicon synthetic trace integrity
 
+**T241–T260 PARTIAL at 54ca5e8.** [Native binding](docs/research/native-image-code-binding.md)
+now pins image generations and dispatch metadata and rechecks entry TLS.
+Host matrices passed, including writable startup with 33 positive checks,
+16 refusals and 11 zero-entry controls per profile. [Switch build](docs/research/native-image-horizon-integration.md)
+pending toolchain access. Keep historical packages. The [first boundary](docs/research/title-compatibility-critical-path.md)
+requires independent ownership and first-observer evidence before any title
+admission. Original execution remains NO-GO. No further Edge runs needed.
+
 **T228 PASS.** All six desktop controls passed at f9ce486.
 Synthetic startup verified at bb7d66f25690. ARM64 pass 34/34, mismatch 17/17, stack loss 34/33 rejected. Both spans checked at entry and through the terminal instruction boundary. No title authority inferred. Preserve T228 evidence. Use the private launcher only for synthetic controls. See the [startup matrix](docs/research/xenia-edge-mac-activation.md#bounded-startup-observation).
 

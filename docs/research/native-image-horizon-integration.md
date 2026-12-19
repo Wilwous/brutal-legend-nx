@@ -139,3 +139,20 @@ in a third vendor-newlib source path not accepted by the existing exact sanitize
 The new probe now uses the existing bounded report_failure mechanism instead.
 The sanitizer and its refusal census were left unchanged. Only the known two
 RO diagnostic prefixes are normalized; executable bytes/layout are unchanged.
+
+## T257–T260 readiness delta
+
+| Component | ARM64 host | Horizon build | Hardware evidence | Title applicability and blocker |
+|---|---|---|---|---|
+| Checked image, grants, imports, generated dispatch | New binding matrix passes | Preserved N3 inspected, new changes unbuilt | N3 unknown | Synthetic only. Title provenance, owners and bindings missing |
+| ABI, allocation, thread, synchronization, PCR/TLS | New admission, concurrent workers and cleanup pass | Prior libnx synthetic targets | T85/T105 application scope only | Xbox entry state, scheduling and TLS lifecycle unqualified |
+| Stop and exceptions | Cooperative stop and exception denial | Prior synthetic paths | Historical normal exit only | No Xbox exceptional continuation or exact title instruction fence |
+| Filesystem and resources | Prior bounded stream tests | T85/T105 RomFS | Prior user-confirmed demos | No title asset or service contract |
+| Graphics, audio and input | Prior conversion and mixer controls | T85/T105 synthetic scene and controls | User-confirmed synthetic scope, no new counters | No original rendering, audio or input compatibility proof |
+
+Rechecked the saved T85, T105 and N3 NRO hashes without replacing any package.
+The pinned Linux ARM64 toolchain requires devkitA64 r29.2-1 and libnx 4.12.0-1.
+No local target compiler or working default or Colima Docker socket was available.
+No new cross-build or console run. Next, restore access to the already pinned
+build environment, rebuild the affected synthetic target in a fresh directory
+and inspect its ELF, NRO and resource budgets before any separate device test.

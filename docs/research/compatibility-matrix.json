@@ -802,6 +802,23 @@
     }
   ],
   "audit": "T146-T165; verified native ownership fixes and standalone BIKi metadata; title execution gates unchanged",
+  "native_readiness": {
+    "runtime_commit": "54ca5e8",
+    "scope": "original synthetic fixtures only",
+    "host": "Apple ARM64 Debug, Release, ASan/UBSan",
+    "binding_per_smoke": {
+      "positive": 29,
+      "refusals": 35,
+      "sdk_completed": 2,
+      "result": 32
+    },
+    "switch_build": "BLOCKED",
+    "new_hardware_run": false,
+    "independent_xbox_evidence": "BLOCKED",
+    "title_admissions": 0,
+    "contract": "docs/research/title-compatibility-critical-path.md",
+    "platform": "docs/research/native-image-horizon-integration.md"
+  },
   "additional_evidence": "docs/research/sdk-contract-evidence.json",
   "horizon_profile_inventory": {
     "implementation_profiles": 9,
