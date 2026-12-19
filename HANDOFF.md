@@ -1,7 +1,7 @@
 # Apple Silicon synthetic trace integrity
 
 **T228 PASS.** All six desktop controls passed at f9ce486.
-Preserve the accepted evidence. No new run is authorized.
+T229–T240 synthetic desktop verification pending. Preserve T228 evidence. Use the private launcher only for synthetic controls. See the [startup matrix](docs/research/xenia-edge-mac-activation.md#bounded-startup-observation).
 
 Branch `research/switch-horizon-feasibility`. Baseline T165 `7ad2549`.
 T185 `9dbd691` → T205 `54262f6` → T225 `9c1fab4` → launcher fix
@@ -28,6 +28,7 @@ outside this experiment. Its separate baseline and patch sets live in
 [SDK locks](tools/sdk/README.md).
 
 ```sh
+python3 tests/trace-evidence/test_edge_startup.py
 python3 tests/trace-evidence/test_store_operand.py
 python3 tests/trace-evidence/test_edge_integrity.py
 python3 tests/trace-evidence/test_trace.py

@@ -57,6 +57,7 @@ def main():
     parser.add_argument("build", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--a64-archive", type=Path)
+    parser.add_argument("--startup-objects", type=Path)
     parser.add_argument("--plan-only", action="store_true")
     args = parser.parse_args()
     build = args.build.resolve()
@@ -65,6 +66,12 @@ def main():
     if args.a64_archive:
         index = link.index("obj/macOS/Release/libxenia-cpu-backend-a64.a")
         link[index] = str(args.a64_archive.resolve(strict=True))
+    if args.startup_objects:
+        from edge_startup_build import SOURCES
+        objects = [str((args.startup_objects/(Path(src).name+'.o')).resolve(strict=True))
+                   for src in SOURCES]
+        # Resolve replacement definitions before the static archives.
+        link[1:1] = objects
     print(shlex.join(link), flush=True)
     print(shlex.join(sign), flush=True)
     if args.plan_only:

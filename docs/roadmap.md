@@ -1,5 +1,7 @@
 # Research roadmap — title readiness evidence
 
+T229–T240 synthetic desktop verification pending. Native PCR and TLS backing is revalidated. Original execution remains NO-GO.
+
 **T228 PASS.** Bounded synthetic delivery and refusal controls passed.
 [Window and startup limits](research/xenia-edge-mac-activation.md).
 

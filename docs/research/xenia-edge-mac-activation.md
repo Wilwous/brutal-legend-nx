@@ -1,5 +1,7 @@
 # Mac Xenia Edge trace activation, T206–T228
 
+T229–T240 synthetic desktop verification pending. Native PCR and TLS backing is revalidated. Original execution remains NO-GO.
+
 ## T228 PASS — one bounded synthetic thread
 
 The launcher selects [a profile](../../tests/trace-evidence/edge_integrity.py)
@@ -353,3 +355,43 @@ evidence remain open. No private title run is authorized.
 Historical gates remain G4 **BLOCKED**, G5 **UNKNOWN**, G8 **BLOCKED**.
 Native gates remain N-G4 **BLOCKED**, N-G5 **PARTIAL**, N-G8 **BLOCKED**.
 Original title execution in the Switch runtime remains **NO-GO**.
+
+## Bounded startup observation
+
+Apply the startup overlay after T226 on the T225 source and retain the T227
+store object. Use the private launcher with EDGE_STARTUP_CONTROLS=1. The
+side stream has a 64-row ceiling and must close on the verified window nonce,
+thread, terminal PC and producer ordinal. Only the two synthetic words spanning
+the DATA boundary are sampled. The first instruction callback precedes its
+effects and follows thread attach and APC dispatch. It is not a loader snapshot.
+Later samples check mapping metadata. The guest's own loads verify written data.
+
+| Property | Native mechanism | Edge synthetic observation | Independent Xbox | Gap | Next action |
+|---|---|---|---|---|---|
+| Owner and bounds | ReXGlue image allocation, Horizon module lease | Fixed allocation and XexModule instance | Unknown | Title owner | Match both spans to a live independent allocation record |
+| Commit and RW | Space backing and grant checks | Heap allocation and protection epochs | Unknown | Actual permission lifetime | Correlate changes through first access |
+| Bytes and writer | WritableImage authority and bounded scope | Entry bytes and T228 scalar ordinals | Unknown | Earlier or concurrent writes | Obtain a quiescent pre-observer sample |
+| Thread | GuestThread stack, PCR and TLS checked views | TLS setup, entry SP and r13 | Unknown | Authentic initial context | Bind PCR and TLS to independent entry thread evidence |
+| Initialization | Synthetic admission only | Attach and APC brackets | Unknown | Provider and actual APC delivery | Identify provider completion and pending callbacks before entry |
+
+A page-table lock does not stop guest writers. Reject missing rows, epoch
+changes and conflicting observations. Treat unobserved concurrency as unknown.
+Only an isolated single-writer fixture qualifies. No global order, complete
+instruction coverage, authenticated TLS contents or original startup authority
+follows. G4/G8 and N-G4/N-G8 remain blocked. G5 unknown, N-G5 partial.
+
+For the loss control, acceptance requires rejection of the sink stream for the
+single missing ordinal two plus a complete startup side stream. Report this
+as EXPECTED_LOSS. Never reuse that stream as a positive trace.
+
+### Independent acquisition minimum
+
+For each disputed span obtain a legally available hardware or independent
+loader record at the same build identity. Bind reservation ID and bounds,
+commit generation, owner and module, effective RW and initial bytes to the
+same entry thread, SP, PCR and TLS before the first observer. Record provider
+completion and APC disposition against that boundary. Follow the generation
+through the first reader and writer, including intervening protect or release.
+Require quiescence or an independent ordering witness across writers. Reject
+gaps, reused addresses and unsynchronized snapshots. Until such a source
+exists, native admission must not derive a write grant from Edge observations.

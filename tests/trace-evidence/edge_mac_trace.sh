@@ -188,7 +188,10 @@ import time
 binary, base, pcs = sys.argv[1:]
 base = Path(base)
 from edge_integrity import WINDOWS, encode
+startup = os.environ.get("EDGE_STARTUP_CONTROLS") == "1"
 for case, config in WINDOWS.items():
+    if startup and case not in ("pass", "mismatch", "loss"):
+        continue
     fixture = "mismatch" if case == "mismatch" else "pass"
     window = secrets.token_hex(16)
     env = os.environ.copy()
@@ -197,6 +200,9 @@ for case, config in WINDOWS.items():
         env["T226_DROP_STACK"] = "1"
     profile = base / case
     profile.mkdir()
+    env.pop("EDGE_STARTUP", None)
+    if startup:
+        env["EDGE_STARTUP"] = str(profile / "startup.log")
     spec = encode(config, window)
     env.update(T228_SPEC=spec, T226_WINDOW=window, T226_RECEIPT=str(profile / "producer.txt"))
     logfile = profile / "xenia.log"
@@ -260,8 +266,14 @@ PY
             status=1
         fi
     done
-    for case in loss bounded overflow incomplete; do
-        python -u "$repo/tests/trace-evidence/edge_integrity.py" "$out/$case" "$case" || status=1
-    done
+    if [[ "${EDGE_STARTUP_CONTROLS:-0}" == 1 ]]; then
+        for case in pass mismatch loss; do
+            python -u "$repo/tests/trace-evidence/edge_startup.py" "$out/$case" "$case" || status=1
+        done
+    else
+        for case in loss bounded overflow incomplete; do
+            python -u "$repo/tests/trace-evidence/edge_integrity.py" "$out/$case" "$case" || status=1
+        done
+    fi
     exit "$status"
 ) 2>&1 | tee "$out/verifier.log"

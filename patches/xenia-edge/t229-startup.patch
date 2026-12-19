@@ -1,0 +1,127 @@
+--- a/src/xenia/memory.cc
++++ b/src/xenia/memory.cc
+@@ -8,4 +8,5 @@
+  */
+
++#include "edge_startup.h"
+ #include "xenia/memory.h"
+
+@@ -2661,4 +2662,5 @@
+   }
+
++  startup_probe::mapping("FIXED", base_address, size, allocation_type);
+   return true;
+ }
+@@ -2823,4 +2825,5 @@
+
+   *out_address = heap_base_ + (start_page_number << page_size_shift_);
++  startup_probe::mapping("RANGE", *out_address, uint64_t(page_count)*page_size_, allocation_type);
+   return true;
+ }
+@@ -2872,4 +2875,5 @@
+   }
+
++  startup_probe::mapping("DECOMMIT", address, size, 0);
+   return true;
+ }
+@@ -3000,4 +3004,5 @@
+   // Insert freed block into tracker with coalescing.
+   InsertFreeBlock(start_page_number, page_count);
++  startup_probe::mapping("RELEASE", heap_base_+start_page_number*page_size_, uint64_t(page_count)*page_size_, 0);
+ }
+
+@@ -3193,4 +3198,5 @@
+   }
+
++  startup_probe::mapping("PROTECT", heap_base_+start_page_number*page_size_, uint64_t(end_page_number-start_page_number+1)*page_size_, protect);
+   return true;
+ }
+--- a/src/xenia/cpu/xex_module.cc
++++ b/src/xenia/cpu/xex_module.cc
+@@ -8,4 +8,5 @@
+  */
+
++#include "edge_startup.h"
+ #include "xenia/cpu/xex_module.h"
+
+@@ -592,4 +593,5 @@
+               xe::kMemoryAllocationReserve | xe::kMemoryAllocationCommit,
+               xe::kMemoryProtectRead | xe::kMemoryProtectWrite);
++  if (image_allocated_) startup_probe::module("OWN", memory(), this, base_address_, size);
+   return image_allocated_;
+ }
+@@ -1038,4 +1040,5 @@
+   }
+
++  startup_probe::module("MATERIALIZED", memory(), this, base_address_);
+   // Note: caller will have to call LoadContinue once it's determined whether a
+   // patch file exists or not!
+@@ -1239,4 +1242,5 @@
+   }
+
++  startup_probe::module("LOADED", memory(), this, base_address_);
+   return true;
+ }
+--- a/src/xenia/kernel/xthread.cc
++++ b/src/xenia/kernel/xthread.cc
+@@ -8,4 +8,5 @@
+  */
+
++#include "edge_startup.h"
+ #include "xenia/kernel/xthread.h"
+
+@@ -447,4 +448,5 @@
+   pcr->prcb_data.dpc_active = 0;  // DPC active bool?
+
++  startup_probe::thread("TLS_READY", thread_id_, creation_params_.start_address, pcr_address_, tls_static_address_, tls_total_size_);
+   // Always retain when starting - the thread owns itself until exited.
+   RetainHandle();
+@@ -738,8 +740,12 @@
+   guest_object<X_KTHREAD>()->thread_state = KTHREAD_STATE_RUNNING;
+   // Let the kernel know we are starting.
++  startup_probe::thread("ATTACH_BEGIN", thread_id_, creation_params_.start_address, pcr_address_, tls_static_address_, tls_total_size_);
+   kernel_state()->OnThreadExecute(this);
+
+   // Dispatch any APCs that were queued before the thread was created first.
++  startup_probe::thread("ATTACH_END", thread_id_, creation_params_.start_address, pcr_address_, tls_static_address_, tls_total_size_);
++  startup_probe::thread("APC_BEGIN", thread_id_, creation_params_.start_address, pcr_address_, tls_static_address_, tls_total_size_);
+   DeliverAPCs();
++  startup_probe::thread("APC_END", thread_id_, creation_params_.start_address, pcr_address_, tls_static_address_, tls_total_size_);
+
+   uint32_t address;
+--- a/src/xenia/cpu/backend/a64/a64_tracers.cc
++++ b/src/xenia/cpu/backend/a64/a64_tracers.cc
+@@ -8,4 +8,6 @@
+  */
+
++#include "xenia/cpu/processor.h"
++#include "edge_startup.h"
+ #include "xenia/cpu/backend/a64/a64_tracers.h"
+
+@@ -128,8 +130,10 @@
+   const bool was_done = capture.done;
+   if (capture.instruction(ppc_context->thread_id, str)) {
++    startup_probe::sample(ppc_context->processor->memory(), "ENTRY", ppc_context->thread_id, capture.entry, ppc_context->r[1], ppc_context->r[13], capture.count);
+     DPRINT("T226 BEGIN {} tid={:08X}\n", capture.window, capture.thread);
+   }
+   IPRINT(str);
+   if (!was_done && capture.done) {
++    startup_probe::sample(ppc_context->processor->memory(), "STOP", ppc_context->thread_id, capture.terminal, ppc_context->r[1], ppc_context->r[13], capture.count);
+     DPRINT("T226 END {} tid={:08X}\n", capture.window, capture.thread);
+   }
+@@ -223,4 +227,7 @@
+   if (t226::capture.scalar(ppc_context->thread_id, 'L', location, value)) {
+     return;
++  }
++  if (startup_probe::relevant(uint32_t(location),4)) {
++    startup_probe::sample(ppc_context->processor->memory(), "LOAD", ppc_context->thread_id, uint32_t(location >> 32), ppc_context->r[1], ppc_context->r[13], t226::capture.count);
+   }
+   DPRINT("scalar32 load pc={:08X} tid={:08X} ea={:08X} value={:08X}\n",
+@@ -267,4 +274,7 @@
+     return;
+   }
++  if (startup_probe::relevant(uint32_t(location),4)) {
++    startup_probe::sample(ppc_context->processor->memory(), "STORE", ppc_context->thread_id, uint32_t(location >> 32), ppc_context->r[1], ppc_context->r[13], t226::capture.count);
++  }
+   DPRINT("scalar32 store pc={:08X} tid={:08X} ea={:08X} value={:08X}\n",
+          static_cast<uint32_t>(location >> 32), ppc_context->thread_id,
