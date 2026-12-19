@@ -18,6 +18,8 @@ curl -fsSL --retry 2 https://codeload.github.com/rexglue/rexglue-sdk/tar.gz/f533
 curl -fsSL --retry 2 https://codeload.github.com/simd-everywhere/simde/tar.gz/71fd833d9666141edcd1d3c109a80e228303d8d7 | tar xz --strip-components=1 -C simde
 cp -R simde/simde sdk/include/
 (cd sdk && git apply --include=include/rex/platform.h "$GITHUB_WORKSPACE/patches/rexglue-sdk/horizon-leaf.patch")
+# The host SDK lock includes the checked exception/allocation patch.
+(cd sdk && git apply --include=src/kernel/xboxkrnl/xboxkrnl_rtl.cpp "$GITHUB_WORKSPACE/patches/rexglue-sdk/0010-allocation-and-exception-failures.patch")
 echo 'ad066debed2e5ae79274c79a926fddf05ad61ef77356a880e28c80049d9f938c  sdk/include/rex/platform.h' | sha256sum -c -
 echo '061c858a9dad573a55365cbda4239ee748d3f951b468216377aca9ecd1e55e29  sdk/include/simde/simde-common.h' | sha256sum -c -
 python3 "$GITHUB_WORKSPACE/tests/native-image-binding/run.py" --cross-inputs --workdir data --toolchain cli --sdk-source sdk || {
