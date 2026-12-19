@@ -19,8 +19,9 @@ probe.elf: main.o probe.o leaf.o mapping.o hooks.o
 	$(CXX) $(LDFLAGS) $^ -lnx -o $@
 	python3 /src/tools/switch/sanitize_elf.py $@
 probe.nacp:
-	nacptool --create "Brutal Legend NX - Native Image Probe" "Wilwous" "0.1.0-n3" $@
-probe.nro: probe.elf probe.nacp /icon.jpg
-	elf2nro probe.elf $@ --nacp=probe.nacp --icon=/icon.jpg
+	nacptool --create "Brutal Legend NX - Native Image Probe" "Wilwous" "0.2.0-t280" $@
+ICON ?= /icon.jpg
+probe.nro: probe.elf probe.nacp $(ICON)
+	elf2nro probe.elf $@ --nacp=probe.nacp $(if $(ICON),--icon=$(ICON))
 all: probe.nro
 .PHONY: all

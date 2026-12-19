@@ -74,7 +74,22 @@ NativeResult native_probe(){NativeResult result;auto ok=[&](bool v){v?++result.p
   }
   {
    GuestThread peer(space,life,slots,slot,7,initial);auto saved=guest.tls;
-   guest.tls=peer.tls;deny([&]{bind.startup(guest);});guest.tls=saved;peer.cleanup();
+   guest.tls=peer.tls;deny([&]{bind.startup(guest);});
+   deny([&]{guest.set_tls(42);});deny([&]{(void)guest.get_tls();});
+   guest.tls=saved;ok(peer.get_tls()==7);peer.cleanup();
+  }
+  // Exercise the same context lifetime contract in the on-device probe.
+  for(unsigned test=0;test<3;++test){
+   GuestThread stale(space,life,slots,slot,7,initial);
+   auto h=test==0?stale.pcr:test==1?stale.tls:stale.stack;
+   auto snapshot=space.read(h.address,h.size);
+   if(test==2)space.protect(h,Permission::read);
+   else{space.decommit(h);space.commit(h);space.write(h.address,snapshot);}
+   auto pins=space.leases();
+   deny([&]{Scope scope(stale,functions,plan.module,nullptr,{},&native_control);});
+   if(test==1)deny([&]{stale.set_tls(99);});
+   ok(space.leases()==pins&&space.read(h.address,h.size)==snapshot);
+   stale.cleanup();
   }
   {
    bool fired=false;guest.context.lr=native_control.exit;

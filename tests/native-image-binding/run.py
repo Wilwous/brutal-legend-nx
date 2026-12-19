@@ -8,6 +8,8 @@ from fixture import create,load,ROOT
 sys.path.insert(0,str(ROOT/'tests/ppc'));from watchdog import run
 ap=argparse.ArgumentParser()
 for n in ['workdir','toolchain','sdk-source']:ap.add_argument('--'+n,required=True,type=Path)
+ap.add_argument('--cross-inputs', action='store_true', help='emit only pinned synthetic cross inputs, never a host PASS')
+ap.add_argument('--reuse-synthetic', type=Path, help='local pinned native probe output, cross preparation only')
 a=ap.parse_args();w=a.workdir.resolve();tc=a.toolchain.resolve();sdk=a.sdk_source.resolve()
 if w==ROOT or ROOT in w.parents:ap.error('external output required')
 w.mkdir(parents=True,exist_ok=False);records=[]
@@ -16,8 +18,27 @@ def execute(cmd,label):
  v=run(list(map(str,cmd)),w,label,30);records.append(v)
  if v['timeout'] or v['exit_code']:raise RuntimeError(label+' failed; inspect diagnostics')
  return (w/(label+'.stdout')).read_text()
-prepared=json.loads((tc/'prepared.json').read_text());assert sha(tc/'rexglue')==prepared['cli_sha256']
-meta=create(w/'input');manifest=w/'input/fixture_manifest.toml';execute([tc/'rexglue','codegen',manifest],'generation');g=w/'input/generated';files=sorted([*g.glob('*.h'),*g.glob('*.cpp')]);fingerprints={p.name:sha(p) for p in files};execute([tc/'rexglue','codegen',manifest,'--ignore-stamp'],'regeneration');assert fingerprints=={p.name:sha(p) for p in files}
+if a.cross_inputs and (tc/'release.zip').is_file():
+ import zipfile
+ assert sha(tc/'release.zip')=='feeeccedc1c0c8b4737c0e847e814314dcb89db5a6fecd3c14e32df8bb79d0a6'
+ with zipfile.ZipFile(tc/'release.zip') as archive:
+  binary,=[n for n in archive.namelist() if Path(n).name=='rexglue']
+  assert hashlib.sha256(archive.read(binary)).hexdigest()==sha(tc/'rexglue')
+else:
+ prepared=json.loads((tc/'prepared.json').read_text());assert sha(tc/'rexglue')==prepared['cli_sha256']
+meta=create(w/'input');manifest=w/'input/fixture_manifest.toml';g=w/'input/generated'
+if a.reuse_synthetic:
+ if not a.cross_inputs:ap.error('reuse requires --cross-inputs')
+ import shutil
+ g.mkdir()
+ for p in a.reuse_synthetic.iterdir():
+  if p.suffix in ('.h','.cpp') and not p.is_symlink():shutil.copyfile(p,g/p.name)
+else:
+ execute([tc/'rexglue','codegen',manifest],'generation')
+files=sorted([*g.glob('*.h'),*g.glob('*.cpp')]);fingerprints={p.name:sha(p) for p in files}
+if not a.cross_inputs:
+ execute([tc/'rexglue','codegen',manifest,'--ignore-stamp'],'regeneration')
+ assert fingerprints=={p.name:sha(p) for p in files}
 cpp=(g/'fixture_recomp.0.cpp').read_text();decoder=load('independent_decoder',ROOT/'tests/horizon-acceptance/run.py').decode
 assert [s.strip() for s in re.findall(r'^\s*// (.*)$',cpp,re.M)]==[decoder(word,meta['code_base']+i*4) for i,word in enumerate(meta['words'])]
 assert cpp.count('DEFINE_REX_FUNC(')==3
@@ -53,6 +74,17 @@ data+='inline constexpr uint32_t native_roots[]{'+','.join(map(str,meta['functio
 rows=[(pc,meta['sizes'][name]*4) for name,pc in meta['functions'].items()]+[(0x82030004,4)];data+='inline constexpr Boundary native_bounds[]{'+','.join('{'+str(pc)+','+str(size)+'}' for pc,size in rows)+'};\ninline constexpr uint32_t native_forever='+str(meta['functions']['forever'])+';\ninline constexpr uint32_t native_helper='+str(meta['functions']['helper'])+';\n'
 actual_map=[int(x,16) for x in re.findall(r'\{ (0x[0-9A-Fa-f]+),', (g/'fixture_init.cpp').read_text())];assert actual_map==[pc for pc,size in rows]
 (w/'native-data.h').write_text(data);(w/'hooks.cpp').write_text('#include <cstdint>\nvoid native_poll(uint32_t);\n'+''.join(f'void native_point_{pc:X}(){{native_poll({pc});}}\n' for pc in meta['hooks']))
+if a.cross_inputs:
+ # Independently frozen on the production CLI. No SDK source, fixture
+ # executable or generated output is uploaded as a workflow artifact.
+ if (source_id,ppc_id,code_id)!=(
+   'ebc7240a2ae4a2c826c8cd513f26b815f38fb0baba5a46907e5daf9604fb54c0',
+   '429913c07f25e91f54736f81cfe4ad01f354cee1cea8b496653ad52da898925c',
+   '695b22efe979303976fe35c3ce0f265baa84c00d2c7475bbd7a595c24345f2e0'):
+  raise ValueError(f'production fixture drift: {source_id} {ppc_id} {code_id} {fingerprints}')
+ (w/'identities.json').write_text(json.dumps(dict(source=source_id,ppc=ppc_id,generated=code_id,
+  sdk=sdk_id,runtime=runtime_id,contracts=contracts_id,plan=plan_id,cli=sha(tc/'rexglue')),indent=2))
+ sys.exit(0)
 tests=[];builds={}
 compiler=subprocess.check_output(['clang++','--version'],text=True,timeout=10).splitlines()[0]
 for name,flags in [('Debug',['-O0']),('Release',['-O2']),('Sanitized',['-O1','-g','-fsanitize=address,undefined','-fno-sanitize-recover=all','-fno-omit-frame-pointer'])]:

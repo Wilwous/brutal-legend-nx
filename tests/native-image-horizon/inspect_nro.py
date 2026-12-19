@@ -5,4 +5,4 @@ import importlib.util
 from pathlib import Path
 p=Path(__file__).resolve().parents[1]/'horizon-xex/inspect_nro.py'
 s=importlib.util.spec_from_file_location('existing_inspector',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
-m.inspect(('Brutal Legend NX - Native Image Probe','Wilwous','0.1.0-n3'))
+m.inspect(('Brutal Legend NX - Native Image Probe','Wilwous','0.2.0-t280'))

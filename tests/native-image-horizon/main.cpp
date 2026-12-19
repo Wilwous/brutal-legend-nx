@@ -20,8 +20,13 @@ int main(){
  try{started=controller.start([&]{r=native_probe();produced.store(true,std::memory_order_release);},256*1024);}catch(const std::exception&e){control.failure(e.what());}
  if(started)brutal::acceptance::supervise(ui,controller,control);
  if(ui.shutdown){consoleExit(nullptr);return 1;}
+ // Incomplete execution must never produce a green summary.
+ if(produced.load(std::memory_order_acquire)&&
+    (r.actual!=32||r.sdk_entered!=2||r.sdk_completed!=2||r.functions!=4||
+     r.observed_functions!=3||r.remaining||r.leases||r.positive!=33||
+     r.negative!=41||r.byte_comparisons!=327680))++r.failed;
  auto platform=brutal::acceptance::platform_checks(true,started,controller.joined(),controller.joined()&&!controller.callback_error()&&produced.load(std::memory_order_acquire));if(control.cancelled())++platform.failed;
- consoleClear();std::puts("BRUTAL LEGEND NX - NATIVE IMAGE PROBE\nSynthetic native image contract / N3\nHardware results require external observation.");
+ consoleClear();std::puts("BRUTAL LEGEND NX - NATIVE IMAGE PROBE\nSynthetic native image contract / T280\nHardware results require external observation.");
  std::printf("Platform init: %s\n",platform.failed?"FAIL/INCOMPLETE":"PASS");
  if(produced.load(std::memory_order_acquire))std::printf("Runtime checks completed; actual PPC result=%u\nSDK entered=%u completed=%u\nRuntime dispatches/entry=%u observed PPC functions=%u\nDiagnostics=%u allocations=%u leases=%u\nPositive=%u expected refusals=%u failures=%u\nPASS=%u FAIL=%u\n",r.actual,r.sdk_entered,r.sdk_completed,r.functions,r.observed_functions,r.diagnostics,r.remaining,r.leases,r.positive,r.negative,r.failed,r.positive+r.negative+platform.passed,r.failed+platform.failed);
  else std::puts("PPC/result/cleanup UNAVAILABLE; acceptance FAIL.");

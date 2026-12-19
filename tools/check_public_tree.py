@@ -220,6 +220,7 @@ EXACT = {
     'tests/native-provenance/run_reader.py',
     'tests/native-image-binding/test_fixture.py',
     'tests/native-image-horizon/main.cpp',
+    'tests/native-image-horizon/ci.sh',
     'tests/native-image-horizon/Makefile',
     'tests/native-image-horizon/build.py',
     'tests/native-image-horizon/inspect_nro.py',

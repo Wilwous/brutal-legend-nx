@@ -209,3 +209,21 @@ jobs:
         run: python3 tests/sdk-contract-audit/run.py --workdir "${{ runner.temp }}/sdk-contract-audit"
       # Exact SDK leaves and production-generated PPC cases are verified locally;
       # no substitute SDK or title material is downloaded into this CI job.
+
+  synthetic-switch:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/research/switch-horizon-feasibility' && contains(github.event.head_commit.message, '[switch-probe]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash tests/native-image-horizon/ci.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-t280
+          path: ${{ runner.temp }}/artifact
+          retention-days: 2
+          if-no-files-found: error

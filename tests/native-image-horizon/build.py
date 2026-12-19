@@ -34,10 +34,10 @@ for i in range(2):
  container(['python3','/src/tests/native-image-horizon/inspect_nro.py'],'inspect')
  builds.append({n:sha(out/n) for n in ['probe.elf','probe.nro','leaf.o','mapping.o','probe.o','main.o','hooks.o']})
 assert builds[0]==builds[1], 'clean build identity mismatch'
-ready=w/'ready';app=ready/'package/switch/brutal-legend-nx-native-image';app.mkdir(parents=True)
-name='brutal-legend-nx-native-image.nro';shutil.copy2(w/'switch-0/probe.nro',app/name);shutil.copy2(ROOT/'LICENSE',app/'LICENSE.txt');shutil.copy2(ROOT/'THIRD_PARTY_NOTICES.md',app/'THIRD_PARTY.txt')
-(app/'README.txt').write_text('Brutal Legend NX - Native Image Probe / 0.1.0-n3\nOriginal synthetic PPC only, no game code.\nBUILD VERIFIED; HARDWARE UNKNOWN until actual screen evidence.\nExpected finite workload: result32, SDK2/2, allocations0, leases0.\nSuccessful tests print actual measured counters; expected summary PASS36 FAIL0.\nUse hbmenu, photograph full screen, press PLUS and verify normal return.\nThis separate app preserves Stage15; no SD deployment was performed.\n')
-zip_path=ready/'brutal-legend-nx-native-image.zip'
+ready=w/'ready';app=ready/'package/switch/brutal-nx-t280';app.mkdir(parents=True)
+name='brutal-nx-t280.nro';shutil.copy2(w/'switch-0/probe.nro',app/name);shutil.copy2(ROOT/'LICENSE',app/'LICENSE.txt');shutil.copy2(ROOT/'THIRD_PARTY_NOTICES.md',app/'THIRD_PARTY.txt')
+(app/'README.txt').write_text('Brutal Legend NX - Native Image Probe / 0.2.0-t280\nOriginal synthetic PPC only, no game code.\nBUILD VERIFIED; HARDWARE UNKNOWN until actual screen evidence.\nExpected finite workload: result32, SDK2/2, allocations0, leases0.\nSuccessful tests print actual measured counters; expected summary PASS78 FAIL0.\nUse hbmenu, photograph full screen, press PLUS and verify normal return.\nThis separate app preserves Stage15; no SD deployment was performed.\n')
+zip_path=ready/'brutal-nx-t280.zip'
 with zipfile.ZipFile(zip_path,'x',compression=zipfile.ZIP_DEFLATED) as z:
  for f in sorted((ready/'package').rglob('*')):
   if f.is_file():z.write(f,f.relative_to(ready/'package'))
