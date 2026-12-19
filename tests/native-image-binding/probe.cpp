@@ -33,6 +33,59 @@ NativeResult native_probe(){NativeResult result;auto ok=[&](bool v){v?++result.p
   auto wrong_sites=std::vector<Site>(std::begin(native_sites),std::end(native_sites));wrong_sites[0].target^=4;ControlPlan wrong_control{wrong_sites,native_roots,native_control.exit};
   deny([&]{Binding wrong(image,space,life,native_identity,native_identity,functions,native_bounds,wrong_control,functions);});
   GuestThread guest(space,life,slots,slot,7,initial);ok(space.load<uint32_t>(guest.tls.address)==5);ok(space.load<uint32_t>(guest.pcr.address)==guest.tls.address);ok(guest.context.r2.u64==0x82020000);ok(guest.context.f1.f64==0&&guest.context.ctr.u64==0&&guest.context.lr==0);
+  // Negative controls use a fresh scope and never enter a generated body.
+  {Space foreign(1024*1024);deny([&]{Binding bad(image,foreign,life,native_identity,native_identity,functions,native_bounds,native_control,functions);});}
+  guest.context.lr=native_control.exit;
+  {
+   auto altered=std::vector<Function>(functions.begin(),functions.end());
+   altered[0].implementation=+[](PPCContext&,uint8_t*){};
+   Scope scope(guest,altered,plan.module,nullptr,{},&native_control);
+   deny([&]{bind.lend(scope);});deny([&]{bind.invoke(scope,plan.entry);});ok(!scope.calls);
+  }
+  {Scope scope(guest,functions,plan.module,nullptr,{},&wrong_control);
+   deny([&]{bind.lend(scope);});ok(!scope.calls);}
+  {Scope scope(guest,functions,plan.module,nullptr,{},&native_control);
+   deny([&]{bind.invoke(scope,plan.entry);});ok(!scope.calls);
+   scope.lend(image.handles()[2]);auto pins=space.leases();
+   deny([&]{bind.lend(scope);});ok(space.leases()==pins);}
+  // Mutating borrowed tables cannot redirect a successfully attached scope.
+  {
+   auto map=std::vector<Function>(functions.begin(),functions.end());
+   auto roots=std::vector<uint32_t>(std::begin(native_roots),std::end(native_roots));
+   ControlPlan copy{native_sites,roots,native_control.exit};
+   Scope scope(guest,map,plan.module,nullptr,{},&copy);bind.lend(scope);
+   map[0].implementation=+[](PPCContext&,uint8_t*){};roots[0]=0;
+   deny([&]{Scope::direct(map[0].implementation,guest.context,nullptr);});ok(!scope.calls);
+   space.store<uint32_t>(guest.tls.address,99);
+   deny([&]{bind.invoke(scope,plan.entry);});ok(!scope.calls);
+   space.store<uint32_t>(guest.tls.address,5);
+  }
+  {auto rx=image.handles()[1];deny([&]{space.protect(rx,Permission::read_write);});
+   Scope scope(guest,functions,plan.module,nullptr,{},&native_control);bind.lend(scope);
+   space.protect(rx,Permission::none);
+   deny([&]{scope.invoke(plan.entry);});ok(!scope.calls);
+   space.protect(rx,Permission::read);}
+  {
+   auto rw=image.handles()[3];
+   Scope scope(guest,functions,plan.module,nullptr,[&](uint32_t){space.protect(rw,Permission::read);},&native_control);
+   bind.lend(scope);Active active(scope);Frame frame(space,image,guest);
+   deny([&]{bind.invoke(scope,plan.entry);});ok(!scope.writes&&!frame.entered);
+   space.protect(rw,Permission::read_write);
+  }
+  {
+   GuestThread peer(space,life,slots,slot,7,initial);auto saved=guest.tls;
+   guest.tls=peer.tls;deny([&]{bind.startup(guest);});guest.tls=saved;peer.cleanup();
+  }
+  {
+   bool fired=false;guest.context.lr=native_control.exit;
+   Scope scope(guest,functions,plan.module,nullptr,[&](uint32_t){
+    if(!fired){fired=true;space.store<uint32_t>(guest.tls.address,99);}
+   },&native_control);
+   bind.lend(scope);Active active(scope);Frame frame(space,image,guest);
+   deny([&]{bind.invoke(scope,plan.entry);});ok(fired&&!scope.writes&&!frame.entered);
+   space.store<uint32_t>(guest.tls.address,5);
+  }
+  guest.context.lr=0;
   auto run=[&]{bind.startup(guest);guest.context.lr=native_control.exit;auto sp=guest.context.r1.u64;Scope scope(guest,functions,plan.module,nullptr,{},&native_control);bind.lend(scope);Active active(scope);Frame frame(space,image,guest);deny([&]{image.unload();});bind.invoke(scope,plan.entry);result.actual=guest.context.r3.u32;result.sdk_entered+=frame.entered;result.sdk_completed+=frame.completed;result.functions=unsigned(scope.calls);ok(guest.context.r1.u64==sp&&guest.context.lr==native_control.exit);};
   run();ok(result.actual==32);ok(space.load<uint32_t>(0x82040000)==29&&space.load<uint32_t>(0x82040004)==32);ok(result.sdk_entered==1&&result.sdk_completed==1);ok(result.functions==4);
   space.store<uint32_t>(guest.tls.address,99);deny([&]{bind.startup(guest);});space.store<uint32_t>(guest.tls.address,5);
@@ -50,6 +103,12 @@ NativeResult native_probe(){NativeResult result;auto ok=[&](bool v){v?++result.p
   {guest.context.lr=native_control.exit;Scope scope(guest,functions,plan.module,nullptr,[&](uint32_t pc){if(pc==native_helper+4)guest.context.lr=1;},&native_control);bind.lend(scope);Active active(scope);deny([&]{scope.invoke(native_helper);});guest.context.lr=native_control.exit;}
   {GuestTask failed(guest);ok(!failed.start([]{},NativeThread::Injection::creation_failure));}
   GuestTask task(guest);bool started=task.start([&]{run();});bool joined=task.join();ok(started&&joined);ok(!task.callback_error());
+  // Same address, owner, permissions and bytes, different commit generation.
+  {auto h=image.handles()[3];auto original=space.read(h.address,h.size);
+   space.decommit(h);deny([&]{bind.startup(guest);});
+   space.commit(h);space.write(h.address,original);deny([&]{bind.startup(guest);});
+   Scope scope(guest,functions,plan.module,nullptr,{},&native_control);
+   deny([&]{bind.lend(scope);});ok(!scope.calls);}
   guest.cleanup();slots.release(slot);ok(life.close());image.unload();ok(space.live()==0&&space.leases()==0);result.remaining=unsigned(space.live());result.leases=unsigned(space.leases());auto events=trace->snapshot();std::set<uint32_t>observed;for(auto e:events)if(e.kind==brutal::diagnostic::Kind::function_enter)observed.insert(e.detail);result.observed_functions=unsigned(observed.size());result.diagnostics=unsigned(events.size());ok(result.observed_functions==3&&!trace->dropped()&&!trace->broken());
  }catch(const std::exception&e){report_failure(e.what());++result.failed;}return result;
 }

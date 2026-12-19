@@ -12,7 +12,10 @@ struct Function {uint32_t address;PPCFunc* implementation;std::string_view name;
 enum class SiteKind {read,write,direct,indirect,ret,branch};
 struct Site {uint32_t pc,owner;SiteKind kind;uint32_t width,target;};
 struct ControlPlan {std::span<const Site> sites;std::span<const uint32_t> roots;uint32_t exit;};
+namespace native_image {class Binding;}
 class Scope {
+  friend class native_image::Binding;
+  std::function<void(uint32_t)> image_guard_;
  public:
   struct Stopped {const Scope* owner;};
  private:
@@ -31,6 +34,7 @@ class Scope {
   }
   void dispatch(Function f,bool indirect=false){
     execution_.validate_entry();
+    if(image_guard_)image_guard_(active_.empty()?f.address:0);
     diagnostic::PhaseBinding execution_phase{5};
     if(f.finite_fpr&&(!std::isfinite(guest_.context.f1.f64)||!std::isfinite(guest_.context.f2.f64)))throw Error(Fault::unsupported,"unadmitted nonfinite FPR arguments");
     if(!plan_){++calls;diagnostic::emit(diagnostic::Kind::function_enter,f.address);f.implementation(guest_.context,nullptr);return;}
@@ -101,7 +105,9 @@ class Scope {
   static void prologue(PPCContext& context,uint8_t* base,std::string_view name){
     auto&s=current(context);if(base)throw Error(Fault::argument,"raw base context admission");
     if(name.starts_with("__imp__"))name.remove_prefix(7);
-    for(auto f:s.functions_)if(f.name==name){if(s.plan_&&(s.active_.empty()||s.active_.back()!=f.address))throw Error(Fault::unsupported,"prologue without admitted dispatch");diagnostic::site(f.address);s.poll(f.address);s.execution_.validate_entry();++guest_entries;return;}
+    for(auto f:s.functions_)if(f.name==name){if(s.plan_&&(s.active_.empty()||s.active_.back()!=f.address))throw Error(Fault::unsupported,"prologue without admitted dispatch");diagnostic::site(f.address);s.poll(f.address);s.execution_.validate_entry();
+      if(s.image_guard_)s.image_guard_(s.active_.size()==1?f.address:0);
+      ++guest_entries;return;}
     throw Error(Fault::unsupported,"unadmitted generated function prologue");
   }
   template<class T>static T load(PPCContext& context,uint32_t address){auto&s=current(context);s.memory_site(Access::read,sizeof(T));s.permitted(address,sizeof(T));auto v=s.guest_.space().load<T>(address);++s.reads;return v;}

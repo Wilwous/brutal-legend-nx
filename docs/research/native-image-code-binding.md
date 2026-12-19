@@ -105,3 +105,34 @@ pointers/names, adds generated fault injection and structured diagnostics, and
 records per-profile runtime build hashes. See the final
 [N3 matrix](native-image-horizon-integration.md); its strengthened checks supersede
 the initial N2 checkpoint counts without rewriting that checkpoint.
+
+## T249–T256 dispatch and image continuity
+
+The original synthetic binding accepted a foreign Space and a substituted
+function table. A call without image loans reached one dispatch before denial.
+An identical-byte recommit passed startup. A peer TLS registration with the
+same template also passed. Changing TLS from the prologue observer reached
+four generated writes and one import.
+
+Image now retains the initialized mapping views and seals R and RX backing
+against write upgrades. Binding validates the originating Space, matches the
+complete function and control tables and attaches an owned immutable copy
+to the scope. A failed loan batch unwinds only the new pins. Only a scope
+attached to this binding may use its entry. Recheck mapping epochs after
+pinning and on dispatch and after the prologue observer. Check RW for writable
+image regions, and the original guest TLS token, epoch and template at the
+selected root. The observer mutation now reaches zero writes and zero imports.
+These are admission and access checks. They do not serialize concurrent writers,
+attest every TLS byte or guarantee a future access cannot fault. Borrowed host
+tables must stay valid and stable while being checked and copied. Ordinary
+unbound scopes remain synthetic test infrastructure.
+
+Reused the hash-checked production synthetic generator output and pinned SDK
+comparison body. Recomputed the current runtime and plan identities. Debug,
+Release and ASan/UBSan on Apple ARM64 each passed smoke, eight repetitions and
+two concurrent instances. Per smoke, 29 positive checks, 35 refusals, 327680
+byte comparisons, result 32, two SDK entries and completions, no failed checks
+or remaining allocations or leases. Plan controls passed 75 semantic checks
+and 49 refusals per profile. Synthetic module startup returned 31 twice,
+including nine pre-entry refusals with zero entry and one controlled stop.
+No Switch execution or original title admission follows from these counts.

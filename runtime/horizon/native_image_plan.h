@@ -51,17 +51,21 @@ inline void validate(const Plan&p,std::span<const uint8_t>source,const Digest&ex
 }
 struct State {bool declared{},reserved{},backed{},initialized{},explicit_zero{},committed{},accessible{},executable{},released{};};
 class Image {
+ friend class Binding;
+ std::vector<Space::View> initialized_;
  Space& space_;const Plan plan_;const Digest identity_;std::vector<Space::Handle> handles_;std::vector<State> states_;bool registered_{},admitted_{};
  inline static std::mutex registry_mutex_;inline static std::set<std::pair<Space*,uint64_t>> registry_;
  void unregister()noexcept{if(registered_){std::lock_guard lock(registry_mutex_);registry_.erase({&space_,plan_.module});registered_=false;}}
  public:
  Image(Space&s,Plan p,std::span<const uint8_t>bytes,Digest expected,int fail=-1):space_(s),plan_(std::move(p)),identity_(expected){
-  validate(plan_,bytes,expected);handles_.reserve(plan_.regions.size());states_.resize(plan_.regions.size());
+  validate(plan_,bytes,expected);initialized_.reserve(plan_.regions.size());handles_.reserve(plan_.regions.size());states_.resize(plan_.regions.size());
   {std::lock_guard lock(registry_mutex_);require(registry_.insert({&space_,plan_.module}).second,"conflicting module owner");registered_=true;}
   try{int step=0;auto point=[&]{if(step++==fail)throw Error(Fault::exhausted,"injected materialization failure");};
    for(size_t i=0;i<plan_.regions.size();++i){auto&r=plan_.regions[i];auto&st=states_[i];st.declared=true;point();auto h=space_.reserve(r.size,r.address);handles_.push_back(h);st.reserved=true;st.backed=true;point();space_.commit(h);st.committed=true;
     std::vector<std::byte> initialized(r.size);if(r.file_size)std::memcpy(initialized.data(),bytes.data()+r.source_offset,r.file_size);space_.write(h.address,initialized);st.initialized=true;st.explicit_zero=r.zero_size!=0;point();
-    space_.protect(h,r.rights==Rights::read_write?Permission::read_write:Permission::read);st.executable=r.rights==Rights::read_execute;st.accessible=true;
+    if(r.rights!=Rights::read_write)space_.seal_read_only(h);
+    initialized_.push_back(space_.view(h.address,h.size,Access::read));
+    st.executable=r.rights==Rights::read_execute;st.accessible=true;
    }admitted_=true;
   }catch(...){space_.release_all(handles_);handles_.clear();unregister();throw;}
  }

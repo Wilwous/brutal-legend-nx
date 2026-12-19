@@ -12,16 +12,41 @@ inline Digest contract_identity(std::span<const Boundary>bounds,const ControlPla
  n(bounds.size());for(auto b:bounds){n(b.pc);n(b.size);}n(control.sites.size());for(auto s:control.sites){n(s.pc);n(s.owner);n(uint32_t(s.kind));n(s.width);n(s.target);}n(control.roots.size());for(auto root:control.roots)n(root);n(control.exit);return digest(bytes);
 }
 class Binding {
- Image& image_;Space& space_;ModuleLife& module_;std::span<const Function> functions_;const ControlPlan&control_;
+ // The caller's spans may change or expire. Keep dispatch metadata alive
+ // through the last scope loan, including its non-owning function names.
+ struct Map {
+  std::vector<Function> functions;
+  std::vector<std::string> names;
+  std::vector<Site> sites;
+  std::vector<uint32_t> roots;
+  ControlPlan control;
+  Map(std::span<const Function> f,const ControlPlan& c)
+    :functions(f.begin(),f.end()),sites(c.sites.begin(),c.sites.end()),
+     roots(c.roots.begin(),c.roots.end()),control{sites,roots,c.exit}{
+   names.reserve(f.size());
+   for(auto& fn:functions){names.emplace_back(fn.name);fn.name=names.back();}
+  }
+ };
+ Image& image_;Space& space_;ModuleLife& module_;
+ std::shared_ptr<const Map> map_;
+ static bool same(Function a,Function b){
+  return a.address==b.address&&a.implementation==b.implementation&&a.name==b.name&&
+         a.strict==b.strict&&a.finite_fpr==b.finite_fpr;
+ }
+ void validate_image()const{
+  require(image_.admitted()&&&image_.space_==&space_,"closed/foreign image");
+  for(auto& view:image_.initialized_)space_.validate_readable(view);
+ }
  public:
- Binding(Image&i,Space&s,ModuleLife&m,CodeIdentity actual,const CodeIdentity&trusted,std::span<const Function>functions,std::span<const Boundary>bounds,const ControlPlan&control,std::span<const Function>trusted_functions,ImportPolicy imports=ImportPolicy::compare_leaf):image_(i),space_(s),module_(m),functions_(functions),control_(control){
+ Binding(Image&i,Space&s,ModuleLife&m,CodeIdentity actual,const CodeIdentity&trusted,std::span<const Function>functions,std::span<const Boundary>bounds,const ControlPlan&control,std::span<const Function>trusted_functions,ImportPolicy imports=ImportPolicy::compare_leaf):image_(i),space_(s),module_(m){
+  validate_image();
   auto&p=i.plan();require(i.admitted()&&m.identity==p.module&&actual==trusted,"native binding identity");
   require(actual.plan==i.fingerprint(),"exact admitted plan identity");
   require(actual.source==p.source&&actual.generated==p.code&&actual.sdk==p.sdk&&actual.runtime==p.runtime&&actual.entry==p.entry&&actual.tls==p.tls_address,"plan/code/startup mismatch");
   require(contract_identity(bounds,control)==actual.contracts,"control/boundary identity");
   require(actual.ppc!=Digest{}&&actual.contracts!=Digest{}&&functions.size()==bounds.size()&&functions.size()<=32,"function/contract extent");
   require(functions.size()==trusted_functions.size(),"trusted map extent");
-  bool entry=false;for(size_t n=0;n<functions.size();++n){auto f=functions[n];auto b=bounds[n];auto trusted_function=trusted_functions[n];require(f.address==trusted_function.address&&f.implementation==trusted_function.implementation&&f.name==trusted_function.name&&f.strict==trusted_function.strict&&f.finite_fpr==trusted_function.finite_fpr,"trusted generated function map");require(f.address==b.pc&&b.size&&f.implementation&&f.strict,"function identity/boundary");
+  bool entry=false;for(size_t n=0;n<functions.size();++n){auto f=functions[n];auto b=bounds[n];auto trusted_function=trusted_functions[n];require(same(f,trusted_function),"trusted generated function map");require(f.address==b.pc&&b.size&&f.implementation&&f.strict,"function identity/boundary");
    bool owned=false;for(auto&r:p.regions)if(b.pc>=r.address&&uint64_t(b.pc)+b.size<=uint64_t(r.address)+r.file_size&&(r.rights==Rights::read_execute||(imports==ImportPolicy::compare_leaf&&b.pc==0x82030004)))owned=true;require(owned,"unbacked function");
    if(f.address==p.entry)entry=true;
    for(size_t j=0;j<n;++j)require(f.address!=functions[j].address&&f.name!=functions[j].name&&f.implementation!=functions[j].implementation,"duplicate binding");
@@ -29,13 +54,56 @@ class Binding {
   for(auto site:control.sites){bool owned=false;for(auto b:bounds)if(site.owner==b.pc&&site.pc>=b.pc&&uint64_t(site.pc)+4<=uint64_t(b.pc)+b.size)owned=true;require(owned,"site/function mismatch");}
   require(imports==ImportPolicy::compare_leaf||imports==ImportPolicy::no_function_imports,"unknown native import policy");
   require(p.imports==(imports==ImportPolicy::compare_leaf?std::vector<Import>{{0x11b,1}}:std::vector<Import>{}),"selected native import manifest");
+  map_=std::make_shared<const Map>(functions,control);
  }
- void lend(Scope&scope){require(image_.admitted()&&scope.belongs_to(module_,space_),"closed/foreign native scope");for(auto h:image_.handles())scope.lend(h);}
+ void lend(Scope& scope){
+  require(scope.belongs_to(module_,space_)&&!scope.image_guard_&&!scope.calls&&scope.plan_,
+          "foreign or already used native scope");
+  auto& plan=*scope.plan_;
+  require(std::equal(scope.functions_.begin(),scope.functions_.end(),map_->functions.begin(),map_->functions.end(),same)
+          &&plan.exit==map_->control.exit&&std::equal(plan.roots.begin(),plan.roots.end(),map_->roots.begin(),map_->roots.end())
+          &&std::equal(plan.sites.begin(),plan.sites.end(),map_->sites.begin(),map_->sites.end(),
+            [](Site a,Site b){return a.pc==b.pc&&a.owner==b.owner&&a.kind==b.kind&&a.width==b.width&&a.target==b.target;}),
+          "scope dispatch contract mismatch");
+  validate_image();
+  const auto first=scope.loans_.size();
+  try{
+   for(auto h:image_.handles())scope.lend(h);
+   // All registrations are pinned now. Recheck the exact initialized
+   // generations after acquiring leases and permissions again at dispatch.
+   std::vector<Space::Handle> writable;
+   for(size_t i=0;i<image_.handles_.size();++i)
+    if(image_.plan_.regions[i].rights==Rights::read_write)writable.push_back(image_.handles_[i]);
+   auto guard=[map=map_,views=image_.initialized_,rw=std::move(writable),&space=space_,
+               &guest=scope.guest_,entry=image_.plan_.entry,tls=image_.plan_.tls_address,
+               bytes=image_.plan_.tls_file_size](uint32_t root){
+    (void)map;
+    for(auto& v:views)space.validate_readable(v);
+    if(root==entry&&bytes)guest.validate_static_tls(space.read(tls,bytes));
+    for(auto h:rw)require(space.info(h).permission==Permission::read_write,"native entry RW revoked");
+   };
+   validate_image();
+   scope.image_guard_=std::move(guard);
+  }catch(...){
+   while(scope.loans_.size()>first){scope.pins_.pop_back();scope.loans_.pop_back();}
+   throw;
+  }
+  scope.functions_=map_->functions;
+  scope.plan_=&map_->control;
+ }
  void startup(GuestThread&guest){
-  require(image_.admitted()&&guest.belongs_to(module_)&&&guest.space()==&space_,"startup module/space");
-  require(space_.read(guest.tls.address,image_.plan().tls_file_size)==space_.read(image_.plan().tls_address,image_.plan().tls_file_size),"startup TLS contents");
+  validate_image();
+  require(guest.belongs_to(module_)&&&guest.space()==&space_,"startup module/space");
+  auto bytes=image_.plan().tls_file_size;
+  if(bytes)guest.validate_static_tls(space_.read(image_.plan().tls_address,bytes));
+  else guest.validate_static_tls({});
  }
- void invoke(Scope&scope,uint32_t entry){require(image_.admitted()&&scope.belongs_to(module_,space_)&&entry==image_.plan().entry,"native entry admission");scope.invoke(entry);}
- const ControlPlan&control()const{return control_;}
+ void invoke(Scope&scope,uint32_t entry){
+  require(image_.admitted()&&scope.belongs_to(module_,space_)&&entry==image_.plan().entry
+          &&scope.plan_==&map_->control&&scope.functions_.data()==map_->functions.data(),"native entry admission");
+  // Dispatch checks the selected guest and template again after the prologue observer.
+  scope.invoke(entry);
+ }
+ const ControlPlan&control()const{return map_->control;}
 };
 }

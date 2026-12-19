@@ -70,6 +70,15 @@ class GuestThread {
   bool belongs_to(const ModuleLife& owner)const{return &module_==&owner;}
   bool uses_slots(const Slots& owner)const{return &slots_==&owner;}
   Space& space(){return space_;}
+  void validate_static_tls(std::span<const std::byte> expected){
+    std::lock_guard lock(mutex_);auto h=checked_tls();Space::Lease pin(space_,h);
+    space_.validate_readable(initialized_tls_.value());
+    if(expected.size()>static_tls_size)throw Error(Fault::bounds,"TLS template extent");
+    if(expected.empty())return;
+    auto bytes=space_.read(h.address,uint32_t(expected.size()));
+    if(!std::equal(bytes.begin(),bytes.end(),expected.begin()))
+      throw Error(Fault::argument,"startup TLS contents");
+  }
   void set_tls(uint32_t value){
     std::lock_guard lock(mutex_);auto h=checked_tls();Space::Lease pin(space_,h);
     space_.validate_readable(initialized_tls_.value());
