@@ -22,7 +22,7 @@ if a.cross_inputs and (tc/'release.zip').is_file():
  import zipfile
  assert sha(tc/'release.zip')=='feeeccedc1c0c8b4737c0e847e814314dcb89db5a6fecd3c14e32df8bb79d0a6'
  with zipfile.ZipFile(tc/'release.zip') as archive:
-  binary,=[n for n in archive.namelist() if Path(n).name=='rexglue']
+  binary,=[item for item in archive.infolist() if not item.is_dir() and Path(item.filename).name=='rexglue']
   assert hashlib.sha256(archive.read(binary)).hexdigest()==sha(tc/'rexglue')
 else:
  prepared=json.loads((tc/'prepared.json').read_text());assert sha(tc/'rexglue')==prepared['cli_sha256']

@@ -13,6 +13,7 @@ exe=$(find "$PWD/release" -type f -name rexglue)
 test -f "$exe"
 chmod +x "$exe"
 ln -s "$exe" cli/rexglue
+export LD_LIBRARY_PATH="$(dirname "$exe")/../lib:$(dirname "$exe")"
 curl -fsSL --retry 2 https://codeload.github.com/rexglue/rexglue-sdk/tar.gz/f5337cdc947ff6d4c4196737e2c807a48f2a1fc2 | tar xz --strip-components=1 -C sdk
 curl -fsSL --retry 2 https://codeload.github.com/simd-everywhere/simde/tar.gz/71fd833d9666141edcd1d3c109a80e228303d8d7 | tar xz --strip-components=1 -C simde
 cp -R simde/simde sdk/include/
@@ -20,7 +21,7 @@ cp -R simde/simde sdk/include/
 echo 'ad066debed2e5ae79274c79a926fddf05ad61ef77356a880e28c80049d9f938c  sdk/include/rex/platform.h' | sha256sum -c -
 echo '061c858a9dad573a55365cbda4239ee748d3f951b468216377aca9ecd1e55e29  sdk/include/simde/simde-common.h' | sha256sum -c -
 python3 "$GITHUB_WORKSPACE/tests/native-image-binding/run.py" --cross-inputs --workdir data --toolchain cli --sdk-source sdk || {
-  tail -40 data/generation.{stderr,stdout} || true
+  tail -n 40 data/generation.{stderr,stdout} || true
   exit 1
 }
 docker pull --platform linux/arm64 "$image"
