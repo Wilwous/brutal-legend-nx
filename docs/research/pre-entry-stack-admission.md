@@ -168,3 +168,20 @@ entry/startup contract for the previously frozen title slice: independently
 owned stack/window and context identity, mandatory memory footprint and PC/stop
 obligations. Do not borrow the synthetic 16-KiB stack or leaf window as title data,
 and do not execute the slice while any applicable obligation remains unresolved.
+
+## Initialized backing continuity
+
+A retained address alone admitted decommitted TLS and replacement zeroed backing.
+Keep checked views for both initialized ranges and validate their owner, epoch
+and readability on admission and in flight. Negative controls include no access,
+decommit and identical-byte recommit for both PCR and TLS. These are host
+admission checks. They do not authenticate bytes written within a live epoch.
+
+Direct slot access now validates the original TLS registration and initialized
+generation under a lease. A substituted peer handle and a recommitted allocation
+previously accepted writes. Host controls reject both reads and writes in these
+cases, preserve peer bytes, permit reads under RO and reject writes under RO.
+Debug, Release and ASan/UBSan each recorded 44 refusals with zero entry,
+seven valid leaf entries, three joins and 108 foundation checks. This covers
+the synthetic slot API only. Stack admission still checks the current owned
+RW window and permits renewed stack commitment before entry.

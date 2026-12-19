@@ -37,6 +37,18 @@ int main(){try{
  no_entry([&]{step.implementation(g.context,nullptr);});
  {Scope scope(g,foundation_functions,m.identity);no_entry([&]{step.implementation(other.context,nullptr);});}
  {Scope scope(g,foundation_functions,m.identity);scope.invoke(foundation_step);++valid_entries;s.protect(stack,Permission::read);no_entry([&]{Scope::store<uint32_t>(g.context,uint32_t(saved_sp),1);});s.protect(stack,Permission::read_write);no_entry([&]{s.decommit(stack);});no_entry([&]{s.release(stack);});}
+ // Direct TLS access must honor the same registration and generation as entry.
+ {
+  auto original=g.tls;
+  auto reject_tls=[&]{no_entry([&]{(void)g.get_tls();});no_entry([&]{g.set_tls(42);});};
+  other.set_tls(17);g.tls=other.tls;reject_tls();no_entry(invoke);
+  g.tls=original;check(other.get_tls()==17);
+  g.tls.id++;reject_tls();g.tls=original;
+  s.protect(original,Permission::read);auto saved=g.get_tls();
+  no_entry([&]{g.set_tls(42);});check(g.get_tls()==saved);
+  s.protect(original,Permission::none);reject_tls();
+  s.protect(original,Permission::read_write);g.set_tls(23);check(g.get_tls()==23);
+ }
  // Even identical PCR pointers cannot establish initialization after remap.
  for(bool tls:{true,false}){
   GuestThread stale(s,m,slots,token);
@@ -48,6 +60,10 @@ int main(){try{
   {GuestThread::Execution valid(stale);}
   s.decommit(h);no_entry(enter);
   s.commit(h);s.write(h.address,bytes);no_entry(enter);
+  if(tls){
+   no_entry([&]{(void)stale.get_tls();});no_entry([&]{stale.set_tls(99);});
+   check(s.read(h.address,h.size)==bytes);
+  }
   stale.cleanup();
  }
  check(s.leases()==0);g.cleanup();other.cleanup();slots.release(token);check(m.close());check(s.live()==0);

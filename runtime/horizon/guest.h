@@ -70,9 +70,24 @@ class GuestThread {
   bool belongs_to(const ModuleLife& owner)const{return &module_==&owner;}
   bool uses_slots(const Slots& owner)const{return &slots_==&owner;}
   Space& space(){return space_;}
-  void set_tls(uint32_t value){slots_.validate(slot_);space_.store<uint32_t>(tls.address+static_tls_size+slot_.index*4,value);}
-  uint32_t get_tls(){slots_.validate(slot_);return space_.load<uint32_t>(tls.address+static_tls_size+slot_.index*4);}
+  void set_tls(uint32_t value){
+    std::lock_guard lock(mutex_);auto h=checked_tls();Space::Lease pin(space_,h);
+    space_.validate_readable(initialized_tls_.value());
+    space_.store<uint32_t>(h.address+static_tls_size+slot_.index*4,value);
+  }
+  uint32_t get_tls(){
+    std::lock_guard lock(mutex_);auto h=checked_tls();Space::Lease pin(space_,h);
+    space_.validate_readable(initialized_tls_.value());
+    return space_.load<uint32_t>(h.address+static_tls_size+slot_.index*4);
+  }
  private:
+  static bool same(Space::Handle a,Space::Handle b){return a.owner==b.owner&&a.id==b.id&&a.address==b.address&&a.size==b.size;}
+  Space::Handle checked_tls(){
+    slots_.validate(slot_);
+    if(closed_||allocations_.size()!=3||!same(tls,allocations_[2]))
+      throw Error(Fault::ownership,"TLS registration changed");
+    return allocations_[2];
+  }
   friend class GuestTask;
   void native_pending(bool pending){std::lock_guard lock(mutex_);if(closed_||active_||native_pending_==pending)throw Error(Fault::ownership,"native lifecycle transition during call");native_pending_=pending;}
  public:
@@ -87,7 +102,6 @@ class GuestThread {
     std::vector<Space::Lease> pins_;
     const StackContract contract_;
     std::pair<uint32_t,uint32_t> window_{};
-    static bool same(Space::Handle a,Space::Handle b){return a.owner==b.owner&&a.id==b.id&&a.address==b.address&&a.size==b.size;}
     static uint64_t offset(uint64_t base,int64_t delta){
       if(delta>=0){auto n=uint64_t(delta);if(n>0x100000000ull-base)throw Error(Fault::bounds,"stack positive offset overflow");return base+n;}
       auto n=uint64_t(-(delta+1))+1;if(n>base)throw Error(Fault::bounds,"stack negative offset overflow");return base-n;
