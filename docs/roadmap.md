@@ -1,6 +1,6 @@
 # Research roadmap — title readiness evidence
 
-T229–T240 synthetic desktop verification pending. Native PCR and TLS backing is revalidated. Original execution remains NO-GO.
+Synthetic startup verified at bb7d66f25690. ARM64 pass 34/34, mismatch 17/17, stack loss 34/33 rejected. Both spans checked at entry and through the terminal instruction boundary. No title authority inferred. Native PCR and TLS backing is revalidated. Original execution remains NO-GO.
 
 **T228 PASS.** Bounded synthetic delivery and refusal controls passed.
 [Window and startup limits](research/xenia-edge-mac-activation.md).
