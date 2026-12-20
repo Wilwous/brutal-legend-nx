@@ -27,7 +27,7 @@ python3 "$GITHUB_WORKSPACE/tests/native-image-binding/run.py" --cross-inputs --w
   exit 1
 }
 docker pull --platform linux/arm64 "$image"
-docker run --rm --platform linux/arm64 --network none --read-only --cap-drop ALL \
+docker run --rm --user "$(id -u):$(id -g)" --platform linux/arm64 --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --pids-limit 128 --memory 2g --tmpfs /tmp:rw,size=128m \
   -v "$GITHUB_WORKSPACE:/src:ro" -v "$PWD/sdk:/toolchain:ro" \
   -v "$PWD/data:/data:ro" -v "$PWD/data/input/generated:/generated:ro" \
