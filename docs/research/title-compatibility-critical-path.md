@@ -230,3 +230,21 @@ publication, callbacks and APC enqueue/delivery. Require complete per-source
 accounting and order witnesses at cross-thread dependencies. Reject missing
 intervals, ambiguous order or generation reuse. Keep all raw evidence private.
 If this first dependency fails, do not advance to original execution.
+
+### T277–T280 application to the frozen prefix
+
+The integrated probe checks an owned synthetic image, immutable dispatch
+table, direct and indirect calls, retained context, checked loads and stores,
+stop and cleanup. It does not instantiate the frozen prefix. Its helper,
+indirect site and import are fixture-specific. Neither an instruction counter
+nor a post-hoc site count constitutes the required pre-effect fence.
+
+For the 19-instruction path require the frozen entry, one matching helper
+return, six authorized stack saves (40 touched bytes within 492), two BE32
+stores and no ordinary import. Stop before the unverified initializer.
+Existing allocation leases can preserve a selected native backing and
+the context checks reject stale generations. Neither mechanism selects the
+correct incoming register values, authenticates the two title mappings or
+closes earlier observer and exception paths. Reuse the external evidence
+decision above. No new independent source has been supplied and the
+conditional final-byte theorem still cannot authorize entry.

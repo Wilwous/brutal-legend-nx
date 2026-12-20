@@ -32,6 +32,7 @@ docker run --rm --platform linux/arm64 --network none --read-only --cap-drop ALL
   -v "$GITHUB_WORKSPACE:/src:ro" -v "$PWD/sdk:/toolchain:ro" \
   -v "$PWD/data:/data:ro" -v "$PWD/data/input/generated:/generated:ro" \
   -v "$PWD/build:/build" -w /build "$image" bash -ec '
+    export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH"
     aarch64-none-elf-g++ --version
     make -j2 -f /src/tests/native-image-horizon/Makefile ICON= all
     python3 /src/tests/native-image-horizon/inspect_nro.py
