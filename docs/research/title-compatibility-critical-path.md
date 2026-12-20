@@ -248,3 +248,79 @@ correct incoming register values, authenticates the two title mappings or
 closes earlier observer and exception paths. Reuse the external evidence
 decision above. No new independent source has been supplied and the
 conditional final-byte theorem still cannot authorize entry.
+
+## T281–T300 dependency decision
+
+The T3 graph, T9 context and dependency manifests, T150 import records and
+T121 inventory agree on the separation below. Of 274 distinct identities
+179 kernel functions, 13 kernel variables and 82 XAM functions are imported.
+Two later dependencies have retained static observations. No dynamic use is
+inferred. The separate 34-instruction generation audit explicitly excludes
+title PPC. Earlier compile-only hooks do not establish a live call graph.
+
+| Rank | Boundary and retained evidence | Remaining obligation |
+|---|---|---|
+| P0 | Frozen path and its incoming environment, zero ordinary imports | Both words and exact stack spans require owner, reservation, commit generation, RW continuity and initial or provably unobserved values. Bind incoming context, first observers, fault exclusions, stop and rollback. |
+| P1 | Next initializer blocks continuation. The observed module variable and RtlImageXexHeaderField form a conditional later consumer chain | Qualify provider publication, module and header lifetime, selector and caller return boundary. The existing inline-word lookup is a subset. Ordering relative to the next initializer remains unknown. |
+| UNKNOWN | Other kernel and XAM imports including memory queries, synchronization, user services and strings | Identify a reachable caller, argument ownership and observed failure path before binding. Early APC and provider effects remain P0 exclusion obligations independently of ordinary calls. |
+| UNKNOWN | NtOpenFile, NtReadFile and scatter I/O, 19 dfpf headers and 19 candidate payloads | Establish pairing, offset base, units, bounds, transforms and completion semantics. Counts alone give no archive index. |
+| UNKNOWN | Vd device globals, display and swap imports | Related synthetic adapters cover explicit endian modes, float5 vertices, checked BE16 indices and explicit pitched four-byte texture rows. Require title fetch declarations, tiling, shader constants, binding and render state before conversion. |
+| UNKNOWN | XAudio render submission, XMA context and input buffer operations, 157 FSB-named files | The finite six-plane BE float conversion supports silent non-front channels and interleaved stereo PCM16 only. Resolve bank transform, codec, channel order, buffer lifetime and callbacks. |
+| UNKNOWN | XamInputGetCapabilities, GetState and SetState | Existing eight-slot sampler and reconnect epochs do not define Xbox user mapping, packet numbering, dead zones, vibration or error codes. |
+
+No retained edge establishes menu or gameplay reachability. P2 and P3 remain
+unassigned. Import presence alone cannot establish blocking priority.
+
+### Independently testable subsets
+
+Pinned SDK revision f5337cdc947ff6d4c4196737e2c807a48f2a1fc2,
+src/kernel/xboxkrnl/xboxkrnl_rtl.cpp, and the previous SDK descriptor
+fixture support the following [ANSI helpers](../../runtime/horizon/ansi.h).
+These are standalone operations, with zero new registered title bindings.
+
+* Ordinal 300 initializes BE16 length and capacity and a borrowed BE32 pointer,
+  or clears all eight bytes for null. Retain the returned lease throughout use.
+  Require a sealed, bounded, terminated source and an aligned writable destination.
+* Ordinal 285 uses the smaller explicit nonzero byte count and case-sensitive
+  strncmp, including embedded NUL termination. Only sign and equality are
+  portable. Reject sentinel lengths, case folding and mutable backing. No
+  claim about exact nonzero return bits or an Xbox locale.
+
+The archived extent records show only one of the 67 accepted movie files fits
+the 65536-byte Service limit. All 67 metadata prefixes fit individually
+(maximum 24532 bytes). This is a size comparison only. The new
+[index adapter](../../runtime/horizon/bink_stream.h) takes an exact detached
+prefix allocation, trusted prefix digest and independently measured physical
+file extent. It copies bounded metadata under lease and returns no payload
+authority. The separate full-file path requires sealed backing throughout
+and checks every opaque chunk against frame boundaries and current read
+permission. A stream transfer alone does not seal a file. No large-file
+reader or playback claim. Seven suffix cases still refuse. No new title
+file reads, extraction, generation, registration or execution.
+
+### T297–T300 external handoff
+
+The final-byte projection above remains the only conditional simplification.
+The first observer and fault exclusions are unresolved. No additional P0
+condition can be dropped. G4/G8 and N-G4/N-G8 BLOCKED, G5 UNKNOWN,
+N-G5 PARTIAL. Original execution NO-GO.
+
+1. With authorized Xbox 360 development hardware, identify the matching
+   build, kernel, launcher and approved trace facility. First demonstrate
+   loss detection, ordering and non-mutating observation on an authored
+   control. A retail screenshot or debugger memory pane is insufficient.
+2. Seek an existing qualified independent capture or provider records
+   covering creation through the pre-initializer stop. Require both mapping
+   histories, original and changed bytes, protections, entry thread,
+   SP/registers, PCR/TLS, provider/APC events and all possible first readers,
+   writers and fault paths. Correlate by lifetime and execution identity.
+3. Keep raw records private. Supply a redacted coverage and integrity
+   summary for review. Reject missing intervals and ambiguous ordering.
+   This request does not authorize an original executable run.
+
+The authored [contract fixture](../../tests/bink-metadata/compatibility.cpp)
+passed 15 checks and 22 expected refusals per Mac Debug, Release, ASan/UBSan
+and Linux ARM64 run. [Cross-link job](https://github.com/Wilwous/brutal-legend-nx/actions/runs/50611421314)
+at 3b7c30c produced an AArch64 ELF with no strong undefined symbols.
+ELF SHA-256 `da297bb10d44a34b6aa32d8ee1b033a2ba460ad337958d5dbd59d5f615bb7b5d`.
+No NRO or device run for these subsets.

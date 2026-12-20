@@ -842,5 +842,21 @@
     "dispatches": 4, "functions": 3, "allocations": 0, "leases": 0,
     "positive": 33, "refusals": 41, "pass": 78, "fail": 0,
     "title_admitted": false
+  },
+  "t281_t300": {
+    "scope": "standalone synthetic operations",
+    "kernel_function_ordinals": [
+      285,
+      300
+    ],
+    "new_registered_title_bindings": 0,
+    "resource": "BIKi verified prefix or sealed whole-file chunks",
+    "hardware": "UNKNOWN",
+    "actions_run": "50611421314",
+    "profiles_per_host_run": {
+      "positive": 15,
+      "refusals": 22
+    },
+    "first_execution": "BLOCKED"
   }
 }

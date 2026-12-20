@@ -1,5 +1,11 @@
 # Apple Silicon synthetic trace integrity
 
+**T281–T300 PARTIAL.** [Dependency decision](docs/research/title-compatibility-critical-path.md#t281t300-dependency-decision)
+covers the import and stream limits, two standalone ANSI subsets and the
+detached BIKi index. Host tests and Switch ELF link passed at 3b7c30c.
+Next, qualify an independent owner and observer record for the two words.
+Original execution stays blocked. No new device package.
+
 **T273–T276 CLOSED. T280 HARDWARE VERIFIED (synthetic only).** [Integrated synthetic probe](docs/research/native-image-horizon-integration.md#t280-integrated-probe)
 built at 76bb7ae08. Host 9/9. User reported device PASS 78/78 and normal exit.
 T277–T280 first title execution remains BLOCKED. [Title prefix](docs/research/title-compatibility-critical-path.md)
