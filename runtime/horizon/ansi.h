@@ -12,6 +12,7 @@ struct AnsiSource { Space::Handle owner; uint32_t address, extent; };
 inline std::vector<std::byte> ansi_bytes(Space& s, AnsiSource a) {
   if (!a.address || !a.extent || a.extent > 65535)
     throw Error(Fault::bounds,"ANSI source extent");
+  Space::Lease pin(s,a.owner);
   s.validate_owned_window(a.owner,a.address,a.extent,Access::read);
   if (!s.info(a.owner).read_only_sealed)
     throw Error(Fault::ownership,"ANSI source requires sealed backing");

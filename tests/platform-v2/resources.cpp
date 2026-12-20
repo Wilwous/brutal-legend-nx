@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Wilwous
 #include "runtime/horizon/resource_stream.h"
+#include "runtime/horizon/ansi.h"
+#include "runtime/horizon/bink_stream.h"
+#include "tests/bink-metadata/fixture.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -19,6 +22,50 @@ void zero(r::Stream&s,Space&space,r::Service&source){check(s.live()==0&&s.bytes(
 }
 int main(){try{
  Temp temp;std::vector<uint8_t> data(9001);for(size_t i=0;i<data.size();++i)data[i]=uint8_t(i*13+(i>>8));std::vector<uint8_t> small{4,9,16,25,36};
+ // Carry independently checked manifest identities through actual stream transfer.
+ {
+  auto file=original_bink::make();
+  const std::array<uint8_t,6> label{'a','.','b','i','k',0};
+  put(temp.path/"a.bik",file);
+  put(temp.path/"label.bin",label);
+  const std::array<r::Manifest,2> files{{
+    {"a.bik",file.size(),native_image::digest(file)},
+    {"label.bin",label.size(),native_image::digest(label)}}};
+  r::Service service(temp.path.string(),files);
+  Space memory(65536);
+  r::Stream reader(service,memory);
+  auto load=[&](const r::Manifest& m){
+    auto token=reader.begin({"demo:/"+m.path,uint32_t(m.expected_size),*m.sha256});
+    while(!reader.step(token,17).ready){}
+    return reader.take(token);
+  };
+  auto name=load(files[1]);
+  memory.seal_read_only(name);
+  auto descriptor=memory.allocate(8);
+  {
+    auto borrow=compatibility::init_ansi_string(memory,descriptor,descriptor.address,
+        compatibility::AnsiSource{name,name.address,name.size});
+    check(borrow && memory.load<uint32_t>(descriptor.address)==0x00050006);
+    check(memory.load<uint32_t>(descriptor.address+4)==name.address);
+    no([&]{memory.release(name);},Fault::ownership);
+  }
+  memory.release(descriptor);memory.release(name);
+  for(bool replace:{false,true}){
+    auto h=load(files[0]);
+    if(replace){
+      memory.protect(h,Permission::read_write);
+      memory.store<uint8_t>(h.address+84,99);
+    }
+    memory.seal_read_only(h);
+    auto read=[&]{
+      r::bink::IndexedFile movie(memory,h,*files[0].sha256);
+      check(movie.chunk(0,0,1).front()==std::byte{0});
+    };
+    if(replace)no(read,Fault::argument);else read();
+    memory.release(h);
+  }
+  zero(reader,memory,service);
+ }
  put(temp.path/"geometry.bin",data);put(temp.path/"scene.bin",small);
  // Independent Python hashlib values; neither streaming nor native_image's
  // implementation serves as the sole content-identity oracle.

@@ -31,16 +31,19 @@ class IndexedFile {
   Metadata index_;
  public:
   IndexedFile(const IndexedFile&)=delete;
-  IndexedFile(Space& s,Space::Handle file):space_(s),file_(file),pin_(s,file) {
+  IndexedFile(Space& s,Space::Handle file,const native_image::Digest& expected):space_(s),file_(file),pin_(s,file) {
     if (!s.info(file).read_only_sealed)
       throw Error(Fault::ownership,"BIKi backing must be sealed");
-    index_=inspect(file.size,[&](size_t offset,std::span<uint8_t> out){
-      if(offset>file.size || out.size()>file.size-offset)
-        throw Error(Fault::bounds,"BIKi metadata extent");
-      auto bytes=s.read(file.address+uint32_t(offset),uint32_t(out.size()));
-      std::memcpy(out.data(),bytes.data(),bytes.size());
-      return bytes.size();
-    });
+    // A caller can regain write permission between Stream::take and seal.
+    // Bind the entire sealed allocation, including bytes outside the index.
+    if(file.size<header_size || file.size>65536)
+      throw Error(Fault::bounds,"BIKi whole-file stream budget");
+    auto data=s.read(file.address,file.size);
+    std::span<const uint8_t> bytes(reinterpret_cast<const uint8_t*>(data.data()),data.size());
+    if(expected==native_image::Digest{} || native_image::digest(bytes)!=expected)
+      throw Error(Fault::argument,"BIKi sealed file identity");
+    auto layout=header(bytes,file.size);
+    index_=parse(bytes.first(layout.prefix_size),file.size);
   }
   const Metadata& metadata()const & {return index_;}
   const Metadata& metadata()const && =delete;

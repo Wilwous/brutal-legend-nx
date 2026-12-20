@@ -58,12 +58,13 @@ int main(){
   s.release(out);
   auto file=original_bink::make();
   for(size_t i=original_bink::prefix_size;i<file.size();++i)file[i]=uint8_t(i);
+  auto file_digest=h::native_image::digest(file);
   auto movie=s.allocate(file.size());
   s.write(movie.address,std::as_bytes(std::span(file)));
-  reject(Fault::ownership,[&]{IndexedFile f(s,movie);});
+  reject(Fault::ownership,[&]{IndexedFile f(s,movie,file_digest);});
   s.seal_read_only(movie);
   {
-    IndexedFile f(s,movie);
+    IndexedFile f(s,movie,file_digest);
     check(f.metadata().frames.size()==3 && f.metadata().tracks.size()==2);
     check(f.chunk(0,19,1)[0]==std::byte{103});
     check(f.chunk(1,0,38).back()==std::byte{141});
@@ -77,10 +78,19 @@ int main(){
     reject(Fault::protection,[&]{f.chunk(1,0,1);});
   }
   s.release(movie);
+  auto changed=s.allocate(file.size());
+  s.write(changed.address,std::as_bytes(std::span(file)));
+  s.store<uint8_t>(changed.address+84,99);
+  s.seal_read_only(changed);
+  reject(Fault::argument,[&]{IndexedFile f(s,changed,file_digest);});
+  check(s.leases()==0);
+  s.release(changed);
   auto longer=s.allocate(file.size()+1);
   s.write(longer.address,std::as_bytes(std::span(file)));
   s.seal_read_only(longer);
-  reject(Fault::bounds,[&]{IndexedFile f(s,longer);});
+  std::vector<uint8_t> suffix(file.begin(),file.end());
+  suffix.push_back(0);
+  reject(Fault::bounds,[&]{IndexedFile f(s,longer,h::native_image::digest(suffix));});
   s.release(longer);
   // Large logical movie, only the original synthetic index is resident.
   constexpr uint32_t extent=408183500;
