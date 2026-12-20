@@ -163,7 +163,7 @@ and inspect its ELF, NRO and resource budgets before any separate device test.
 revision `76bb7ae082a012cd2c25733c77469c1b741d7f66`. One inspected synthetic build.
 `brutal-nx-t280.nro`, 716856 bytes, SHA-256
 `742e41bf57bf4b275c3780f5797252e177ab204f75dc11a9094a39b4aece47cf`. AArch64 PIE, NRO0, no strong unresolved symbols,
-dynamic dependencies or RomFS. Hardware execution and loader permissions UNKNOWN.
+dynamic dependencies or RomFS. At build time execution was unknown. Loader permissions remain unmeasured.
 
 The research push job selects the pinned Linux ARM64 devkitA64 image.
 Select the switch-probe marker in square brackets only for a new build.
@@ -194,3 +194,14 @@ zero allocations and leases remaining, PASS=78 FAIL=0. Photograph the screen
 and confirm PLUS returns normally. T85/T105 resource streams, graphics and
 audio are outside this console probe. Only applet lifecycle, input and thread
 behavior exercised here qualify for new device observations. No gate change.
+
+### T273–T276 CLOSED · T280 HARDWARE VERIFIED
+
+The user reported a physical Switch run of 0.2.0-t280, screen reviewed in
+a separate research chat, and independently confirmed normal exit. Platform
+init passed, PPC result 32, SDK entered/completed 2/2, dispatches 4, functions
+3, allocations/leases 0/0, positives 33, expected refusals 41, PASS 78 FAIL 0.
+Local verification covered the build checksum list, ZIP checksum, NRO size
+and identical standalone and archived NRO hashes above. No fresh photo review
+or on-device hash measurement here. Preserve the build-time report unchanged.
+T277–T280 original entry remains BLOCKED.

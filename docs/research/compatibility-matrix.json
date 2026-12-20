@@ -834,7 +834,13 @@
     "nro_sha256": "742e41bf57bf4b275c3780f5797252e177ab204f75dc11a9094a39b4aece47cf",
     "nro_bytes": 716856,
     "aarch64_inspection": "PASS",
-    "device_execution": "UNKNOWN",
+    "device_execution": "HARDWARE VERIFIED",
+    "evidence": "user report, photo reviewed in separate research chat",
+    "normal_exit_reported": true,
+    "platform_init": "PASS",
+    "result": 32, "sdk_entered": 2, "sdk_completed": 2,
+    "dispatches": 4, "functions": 3, "allocations": 0, "leases": 0,
+    "positive": 33, "refusals": 41, "pass": 78, "fail": 0,
     "title_admitted": false
   }
 }

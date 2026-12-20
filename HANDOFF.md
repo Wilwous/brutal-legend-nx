@@ -1,9 +1,8 @@
 # Apple Silicon synthetic trace integrity
 
-**T261–T280 PARTIAL.** [Integrated synthetic probe](docs/research/native-image-horizon-integration.md#t280-integrated-probe)
-built at 76bb7ae08. Host 9/9, Switch binary inspection PASS. Next, run version
-0.2.0-t280 on device, photograph the final counters and confirm PLUS exits
-to hbmenu. Keep the N3 package separate. [Title prefix](docs/research/title-compatibility-critical-path.md)
+**T273–T276 CLOSED. T280 HARDWARE VERIFIED (synthetic only).** [Integrated synthetic probe](docs/research/native-image-horizon-integration.md#t280-integrated-probe)
+built at 76bb7ae08. Host 9/9. User reported device PASS 78/78 and normal exit.
+T277–T280 first title execution remains BLOCKED. [Title prefix](docs/research/title-compatibility-critical-path.md)
 requires independent ownership and observer evidence. Original execution NO-GO.
 
 **T241–T260 PARTIAL at 54ca5e8.** [Native binding](docs/research/native-image-code-binding.md)
