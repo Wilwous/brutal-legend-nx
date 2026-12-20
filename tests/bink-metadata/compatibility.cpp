@@ -82,6 +82,25 @@ int main(){
   s.seal_read_only(longer);
   reject(Fault::bounds,[&]{IndexedFile f(s,longer);});
   s.release(longer);
+  // Large logical movie, only the original synthetic index is resident.
+  constexpr uint32_t extent=408183500;
+  original_bink::put(file,4,extent-8);
+  original_bink::put(file,12,extent-142);
+  original_bink::put(file,80,extent);
+  auto prefix=std::span(file).first(original_bink::prefix_size);
+  auto handle=s.allocate(prefix.size());
+  s.write(handle.address,std::as_bytes(prefix));
+  auto expected=h::native_image::digest(prefix);
+  using h::resources::bink::inspect_prefix;
+  auto detached=inspect_prefix(s,handle,extent,expected);
+  check(detached.frames.back().length==extent-142);
+  reject(Fault::bounds,[&]{inspect_prefix(s,handle,extent+2,expected);});
+  reject(Fault::argument,[&]{inspect_prefix(s,handle,extent,{});});
+  s.store<uint32_t>(handle.address+68,0);
+  reject(Fault::argument,[&]{inspect_prefix(s,handle,extent,expected);});
+  s.release(handle);
+  check(detached.frames[0].offset==84);
+  reject(Fault::stale,[&]{inspect_prefix(s,handle,extent,expected);});
   check(!s.leases() && !Space::totals().first);
   std::printf("checks=%u refusals=%u\n",checks,refusals);
 }

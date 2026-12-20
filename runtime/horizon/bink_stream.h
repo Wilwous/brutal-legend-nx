@@ -2,10 +2,26 @@
 // Copyright (c) 2026 Wilwous
 #pragma once
 #include "bink_metadata.h"
-#include "space.h"
+#include "native_image_plan.h"
 #include <cstring>
 
 namespace brutal::horizon::resources::bink {
+// A detached prefix can fit the existing stream even when the movie cannot.
+// Both expected values come from the same trusted external file receipt.
+// Returns detached metadata only, never permission to read the absent payload.
+inline Metadata inspect_prefix(Space& s,Space::Handle prefix,uint64_t physical_extent,
+                               const native_image::Digest& expected) {
+  if(prefix.size<header_size || prefix.size>max_prefix || prefix.size>65536)
+    throw Error(Fault::bounds,"BIKi stream prefix extent");
+  Space::Lease pin(s,prefix);
+  const auto bytes=s.read(prefix.address,prefix.size);
+  std::vector<uint8_t> snapshot(bytes.size());
+  std::memcpy(snapshot.data(),bytes.data(),bytes.size());
+  if(expected==native_image::Digest{} || native_image::digest(snapshot)!=expected)
+    throw Error(Fault::argument,"BIKi detached prefix identity");
+  return parse(snapshot,physical_extent);
+}
+
 // A complete, immutable standalone file after stream ownership transfer.
 // Never accept a caller-supplied prefix length in place of its physical size.
 class IndexedFile {
