@@ -826,5 +826,15 @@
     "shared_ordinal": 294,
     "historical_SDK_only_probes_are_separate": true,
     "verified_original_title_bindings": 0
+  },
+  "t280_target_integration": {
+    "build_revision": "76bb7ae082a012cd2c25733c77469c1b741d7f66",
+    "actions_run": "50604832964",
+    "synthetic_host_profiles_passed": 9,
+    "nro_sha256": "742e41bf57bf4b275c3780f5797252e177ab204f75dc11a9094a39b4aece47cf",
+    "nro_bytes": 716856,
+    "aarch64_inspection": "PASS",
+    "device_execution": "UNKNOWN",
+    "title_admitted": false
   }
 }

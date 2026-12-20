@@ -1,10 +1,16 @@
 # Research roadmap — title readiness evidence
 
+**T261–T280 PARTIAL.** [Integrated synthetic probe](research/native-image-horizon-integration.md#t280-integrated-probe)
+built at 76bb7ae08. Host 9/9, Switch binary inspection PASS. Next, run version
+0.2.0-t280 on device, photograph the final counters and confirm PLUS exits
+to hbmenu. Keep the N3 package separate. [Title prefix](research/title-compatibility-critical-path.md)
+requires independent ownership and observer evidence. Original execution NO-GO.
+
 **T241–T260 PARTIAL at 54ca5e8.** [Native binding](research/native-image-code-binding.md)
 now pins image generations and dispatch metadata and rechecks entry TLS.
 Host matrices passed, including writable startup with 33 positive checks,
 16 refusals and 11 zero-entry controls per profile. [Switch build](research/native-image-horizon-integration.md)
-pending toolchain access. Keep historical packages. The [first boundary](research/title-compatibility-critical-path.md)
+was pending at that checkpoint. Keep historical packages. The [first boundary](research/title-compatibility-critical-path.md)
 requires independent ownership and first-observer evidence before any title
 admission. Original execution remains NO-GO. No further Edge runs needed.
 

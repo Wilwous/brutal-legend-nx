@@ -156,3 +156,41 @@ No local target compiler or working default or Colima Docker socket was availabl
 No new cross-build or console run. Next, restore access to the already pinned
 build environment, rebuild the affected synthetic target in a fresh directory
 and inspect its ELF, NRO and resource budgets before any separate device test.
+
+## T280 integrated probe
+
+[Actions run 50604832964](https://github.com/Wilwous/brutal-legend-nx/actions/runs/50604832964),
+revision `76bb7ae082a012cd2c25733c77469c1b741d7f66`. One inspected synthetic build.
+`brutal-nx-t280.nro`, 716856 bytes, SHA-256
+`742e41bf57bf4b275c3780f5797252e177ab204f75dc11a9094a39b4aece47cf`. AArch64 PIE, NRO0, no strong unresolved symbols,
+dynamic dependencies or RomFS. Hardware execution and loader permissions UNKNOWN.
+
+The research push job selects the pinned Linux ARM64 devkitA64 image.
+Select the switch-probe marker in square brackets only for a new build.
+The stock v0.10.0 CLI emits two raw direct calls. For this exact synthetic
+leaf only, check its digest, route both through REX_CALL_FUNC and check the
+entire seven-file digest against the host. This preserves Scope authorization.
+Source, PPC, generated files, SDK leaf lock, runtime, contracts and plan
+matched the host. The two generator executables differ. No title inputs.
+
+The cross compiler exposed a collision between libnx Permission and guest
+Permission in six admission controls. Qualifying the Horizon type preserves
+the guest checks without changing SVC permissions.
+
+Apple Silicon Debug, Release and ASan/UBSan each passed single, repeated
+and concurrent modes. The new refusals cover substituted TLS registration,
+recommitted PCR/TLS backing and revoked stack write access before entry.
+The target uses Cortex-A57 PIE, soft thread pointer and libnx worker lifecycle.
+Guest PCR/TLS are checked separately from compiler TLS. The controller
+requests 256 KiB stack and publishes completion by release/acquire before
+inspection after join. Worker stack request 64 KiB, heap request 16 MiB.
+Linkage cannot establish stack headroom, allocator behavior, atomic progress
+or device exception handling. C++ controlled stop gives no Xbox unwind proof.
+
+Use the separate switch/brutal-nx-t280 folder in hbmenu. Wait for the final
+screen without cancelling. Require platform PASS, result 32, SDK 2/2,
+dispatches 4, observed functions 3, 33 positives, 41 expected refusals,
+zero allocations and leases remaining, PASS=78 FAIL=0. Photograph the screen
+and confirm PLUS returns normally. T85/T105 resource streams, graphics and
+audio are outside this console probe. Only applet lifecycle, input and thread
+behavior exercised here qualify for new device observations. No gate change.
