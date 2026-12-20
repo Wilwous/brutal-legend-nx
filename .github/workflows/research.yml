@@ -227,3 +227,31 @@ jobs:
           path: ${{ runner.temp }}/artifact
           retention-days: 2
           if-no-files-found: error
+
+  compatibility-elf:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/research/switch-horizon-feasibility' && contains(github.event.head_commit.message, '[compat-elf]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test authored inputs and cross-link only the compatibility ELF
+        run: |
+          cd "$RUNNER_TEMP"
+          g++ -std=c++23 -O2 -Wall -Wextra -Werror -iquote "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/tests/bink-metadata/compatibility.cpp" -o check
+          ./check
+          image=$(jq -r .image "$GITHUB_WORKSPACE/tests/switch-horizon/toolchain.json")
+          mkdir output
+          docker run --rm --user "$(id -u):$(id -g)" --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --pids-limit 128 --memory 2g --tmpfs /tmp:rw,size=128m \
+            -v "$GITHUB_WORKSPACE:/src:ro" -v "$PWD/output:/build" -w /build "$image" bash -ec '
+              export PATH="$DEVKITPRO/devkitA64/bin:$DEVKITPRO/tools/bin:$PATH"
+              make -f /src/tests/bink-metadata/Makefile compatibility.elf
+              aarch64-none-elf-readelf -h compatibility.elf | grep AArch64
+              aarch64-none-elf-nm -u compatibility.elf > undefined
+              if grep -E " U " undefined; then exit 1; fi
+              sha256sum compatibility.elf
+            '

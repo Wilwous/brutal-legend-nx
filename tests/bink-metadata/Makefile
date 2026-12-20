@@ -20,3 +20,6 @@ hooks.o: /data/hooks.cpp
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 module.elf: module.o leaf.o mapping.o hooks.o
 	$(CXX) $(LDFLAGS) $^ -lnx -o $@
+
+compatibility.elf: /src/tests/bink-metadata/compatibility.cpp
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) $< -lnx -o $@

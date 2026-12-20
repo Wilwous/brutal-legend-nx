@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (c) 2026 Wilwous
+#include "runtime/horizon/ansi.h"
+#include "runtime/horizon/bink_stream.h"
+#include "fixture.h"
+#include <cstdio>
+
+namespace h=brutal::horizon;
+namespace c=h::compatibility;
+using h::Space;
+using h::resources::bink::IndexedFile;
+static unsigned checks,refusals;
+static void check(bool ok) {
+  if(!ok) throw std::runtime_error("compatibility check failed");
+  ++checks;
+}
+static void reject(h::Fault fault,auto f) {
+  try { f(); } catch(const h::Error& e) {
+    if(e.fault!=fault) throw;
+    ++refusals; return;
+  }
+  throw std::runtime_error("missing refusal");
+}
+int main(){
+  using h::Fault;
+  Space s;
+  auto out=s.allocate(16),src=s.allocate(10);
+  auto p=out.address+4,q=src.address;
+  const uint8_t bytes[]{'A','b',0,'z','A','c',0,0,0xff,1};
+  s.write(q,std::as_bytes(std::span(bytes)));
+  s.store<uint32_t>(p,0xdeadbeef);
+  c::AnsiSource a{src,q,4},b{src,q+4,3};
+  auto init=[&](auto arg){return c::init_ansi_string(s,out,p,arg);};
+  reject(Fault::ownership,[&]{(void)init(a);});
+  s.seal_read_only(src);
+  reject(Fault::bounds,[&]{(void)init(c::AnsiSource{src,q,2});});
+  reject(Fault::bounds,[&]{(void)init(c::AnsiSource{src,q+9,2});});
+  reject(Fault::argument,[&]{(void)c::init_ansi_string(s,out,p+1,a);});
+  reject(Fault::bounds,[&]{(void)c::init_ansi_string(s,out,p+8,a);});
+  check(s.load<uint32_t>(p)==0xdeadbeef && !s.load<uint32_t>(p+4));
+  {
+    auto pin=init(a);
+    check(pin && s.load<uint32_t>(p)==0x00020003 && s.load<uint32_t>(p+4)==q);
+    reject(Fault::ownership,[&]{s.release(src);});
+    check(c::compare_string_n(s,a,b,0)<0 && c::compare_string_n(s,b,a,0)>0);
+    check(!c::compare_string_n(s,a,{src,q+4,1},0));
+    check(!c::compare_string_n(s,{src,q+2,2},{src,q+6,2},0));
+    check(c::compare_string_n(s,{src,q+8,1},{src,q+9,1},0)>0);
+    reject(Fault::unsupported,[&]{c::compare_string_n(s,a,b,1);});
+    reject(Fault::unsupported,[&]{c::compare_string_n(s,{src,q,65535},b,0);});
+  }
+  check(!init(std::nullopt) && !s.load<uint64_t>(p));
+  s.protect(out,h::Permission::read);
+  reject(Fault::protection,[&]{(void)init(a);});
+  check(!s.load<uint64_t>(p));
+  s.release(src);
+  reject(Fault::stale,[&]{c::compare_string_n(s,a,b,0);});
+  s.release(out);
+  auto file=original_bink::make();
+  for(size_t i=original_bink::prefix_size;i<file.size();++i)file[i]=uint8_t(i);
+  auto movie=s.allocate(file.size());
+  s.write(movie.address,std::as_bytes(std::span(file)));
+  reject(Fault::ownership,[&]{IndexedFile f(s,movie);});
+  s.seal_read_only(movie);
+  {
+    IndexedFile f(s,movie);
+    check(f.metadata().frames.size()==3 && f.metadata().tracks.size()==2);
+    check(f.chunk(0,19,1)[0]==std::byte{103});
+    check(f.chunk(1,0,38).back()==std::byte{141});
+    check(f.chunk(2,17,1)[0]==std::byte{159});
+    reject(Fault::bounds,[&]{f.chunk(0,19,2);});
+    reject(Fault::bounds,[&]{f.chunk(0,UINT32_MAX,1);});
+    reject(Fault::bounds,[&]{f.chunk(3,0,1);});
+    reject(Fault::bounds,[&]{f.chunk(0,0,0);});
+    reject(Fault::ownership,[&]{s.decommit(movie);});
+    s.protect(movie,h::Permission::none);
+    reject(Fault::protection,[&]{f.chunk(1,0,1);});
+  }
+  s.release(movie);
+  auto longer=s.allocate(file.size()+1);
+  s.write(longer.address,std::as_bytes(std::span(file)));
+  s.seal_read_only(longer);
+  reject(Fault::bounds,[&]{IndexedFile f(s,longer);});
+  s.release(longer);
+  check(!s.leases() && !Space::totals().first);
+  std::printf("checks=%u refusals=%u\n",checks,refusals);
+}
