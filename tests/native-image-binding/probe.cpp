@@ -60,17 +60,17 @@ NativeResult native_probe(){NativeResult result;auto ok=[&](bool v){v?++result.p
    deny([&]{bind.invoke(scope,plan.entry);});ok(!scope.calls);
    space.store<uint32_t>(guest.tls.address,5);
   }
-  {auto rx=image.handles()[1];deny([&]{space.protect(rx,Permission::read_write);});
+  {auto rx=image.handles()[1];deny([&]{space.protect(rx,brutal::horizon::Permission::read_write);});
    Scope scope(guest,functions,plan.module,nullptr,{},&native_control);bind.lend(scope);
-   space.protect(rx,Permission::none);
+   space.protect(rx,brutal::horizon::Permission::none);
    deny([&]{scope.invoke(plan.entry);});ok(!scope.calls);
-   space.protect(rx,Permission::read);}
+   space.protect(rx,brutal::horizon::Permission::read);}
   {
    auto rw=image.handles()[3];
-   Scope scope(guest,functions,plan.module,nullptr,[&](uint32_t){space.protect(rw,Permission::read);},&native_control);
+   Scope scope(guest,functions,plan.module,nullptr,[&](uint32_t){space.protect(rw,brutal::horizon::Permission::read);},&native_control);
    bind.lend(scope);Active active(scope);Frame frame(space,image,guest);
    deny([&]{bind.invoke(scope,plan.entry);});ok(!scope.writes&&!frame.entered);
-   space.protect(rw,Permission::read_write);
+   space.protect(rw,brutal::horizon::Permission::read_write);
   }
   {
    GuestThread peer(space,life,slots,slot,7,initial);auto saved=guest.tls;
@@ -83,7 +83,7 @@ NativeResult native_probe(){NativeResult result;auto ok=[&](bool v){v?++result.p
    GuestThread stale(space,life,slots,slot,7,initial);
    auto h=test==0?stale.pcr:test==1?stale.tls:stale.stack;
    auto snapshot=space.read(h.address,h.size);
-   if(test==2)space.protect(h,Permission::read);
+   if(test==2)space.protect(h,brutal::horizon::Permission::read);
    else{space.decommit(h);space.commit(h);space.write(h.address,snapshot);}
    auto pins=space.leases();
    deny([&]{Scope scope(stale,functions,plan.module,nullptr,{},&native_control);});
