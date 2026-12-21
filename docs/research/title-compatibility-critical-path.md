@@ -324,3 +324,48 @@ and Linux ARM64 run. [Cross-link job](https://github.com/Wilwous/brutal-legend-n
 at 3b7c30c produced an AArch64 ELF with no strong undefined symbols.
 ELF SHA-256 `da297bb10d44a34b6aa32d8ee1b033a2ba460ad337958d5dbd59d5f615bb7b5d`.
 No NRO or device run for these subsets.
+
+## T321–T350 isolated publication
+
+T301–T320 reported Mac Debug, Release and sanitizer results for sealed
+whole-file identity and the streamed ANSI borrow. The compatibility fixture
+reported 16 checks and 23 refusals. Resource Stream reported 250 checks,
+including refusal assertions, and 52 refusals. No new import binding.
+A seal can preserve already substituted bytes. Compare the digest of the
+complete sealed allocation under its pin to the original trusted manifest.
+A pin prevents retirement, not permission changes. The detached index still
+confers no payload authority. Do not extrapolate T280 acceptance to this code.
+
+### Evidence impact
+
+A bare string could activate a one-character conditional edge by substring
+membership. A valid list or tuple of unique declared condition names has
+unchanged reachability. Malformed queries now refuse even for identity queries.
+Names start with an ASCII letter or underscore, followed by letters, digits,
+underscore, dot, colon or hyphen. The union of proven edges in each scope
+must remain acyclic. The public transitivity, cross-scope and queued-callback
+cases pass. Quarantine private conclusions relying on malformed assumptions
+or unspecified query provenance pending scoped replay. The symbolic overwrite
+and aligned-SP counterexamples use no order-query API. Historical first-reader
+absence remains unproved.
+
+### Scope of the alternative
+
+| Obligation | Evidence and limit |
+|---|---|
+| Private authority | VERIFIED for the authored harness only. A single thread constructs a private Space and ModuleLife, obtains a synthetic writable Region and retains its live allocation. No callback, tracing sink or shared Space escapes. A raw Space reference would let another reader observe the first store. |
+| Partial failure | VERIFIED in the host harness. Abort before either store, halfway through each, between stores, after both or immediately before publication destroys unpublished state. A separate permission denial interrupts the second store. The half stores simulate tears. No guest fault model is implied. |
+| Publication | VERIFIED for an immutable detached pair only. Read back both values, retire the region and module, then release-publish with one compare/exchange. Acquire consumption sees the whole pair. Losing publication leaves the previous object intact. No rollback after success. No module, guest thread or executable entry is published. |
+| Initial bytes | CONDITIONAL. Per-byte observation masks before, between and after stores allow 1 × 16 × 256 independent triples out of 256 cubed. The middle observation may see only overwritten bytes. One read of a still-live byte or an alias writer defeats the generalization. |
+| Stack/image | PARTIAL. Derive intersections by equating individual byte addresses and independently solving half-open interval overlap. Every aligned word residue admits an aligned conflicting SP. Require widened no-wrap arithmetic, actual per-span owner checks and separate retained stack, image, PCR and TLS mappings in one Space. A stale view after recommit refuses. A lease alone cannot prevent revocation. |
+| Context and exceptional transitions | UNKNOWN for title entry. Saved GPRs, LR and SP affect visible bytes. PCR/TLS, provider callbacks and early APC may affect surrounding execution. A visible exception after one write cannot be repaired by discarding a private copy. |
+| Historical equivalence and title admission | BLOCKED. The isolated projection needs no historical bytes under its premises. Those premises have not been established for the title. No historical or native gate changes. |
+
+The [host control](../../tests/image-write-authority/isolation.cpp) exercises
+the existing ownership types. It does not execute the 19-instruction prefix.
+The next useful evidence is an exhaustive capability and effect boundary for
+the proposed native entry. Account for all aliases, stack saves, observers,
+provider and exceptional paths through the pre-initializer fence. Demonstrate
+that each externally visible effect can be deferred until successful validation,
+or supply its independently justified input and ordering. One escaped readable
+handle or callback before the second store suffices to reject isolation.

@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (c) 2026 Wilwous
 """Validate evidence-scoped partial orders; UNKNOWN never means no observer."""
-import argparse,json
+import argparse,json,re
+
+def identifier(value):
+ return type(value) is str and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_.:-]*',value) is not None
 
 def validate(graph):
  nodes=graph['nodes'];scopes=graph['scopes'];edges=graph['edges']
@@ -12,7 +15,7 @@ def validate(graph):
   if e['before'] not in nodes or e['after'] not in nodes or e['before']==e['after'] or e['scope'] not in scopes:raise ValueError('invalid event edge')
   if e['status'] not in ['PROVEN','PARTIAL','UNKNOWN']:raise ValueError('invalid evidence classification')
   if e['status']=='PROVEN' and not e.get('evidence'):raise ValueError('missing edge evidence')
-  if e.get('condition') is not None and not isinstance(e['condition'],str):raise ValueError('invalid branch condition')
+  if e.get('condition') is not None and not identifier(e['condition']):raise ValueError('invalid branch condition')
  for scope in scopes:
   pending=set(nodes);done=set()
   while pending:
@@ -24,13 +27,19 @@ def validate(graph):
 def relation(graph,before,after,scope,assumptions=()):
  validate(graph)
  if before not in graph['nodes'] or after not in graph['nodes'] or scope not in graph['scopes']:raise ValueError('unknown query event/scope')
+ if type(assumptions) not in (tuple,list) or not all(identifier(v) for v in assumptions):
+  raise ValueError('expected an explicit sequence of condition identifiers')
+ active=frozenset(assumptions)
+ declared={e.get('condition') for e in graph['edges'] if e['scope']==scope}
+ if len(active)!=len(assumptions) or not active<=declared:
+  raise ValueError('duplicate or undeclared condition for scope')
  if before==after:return 'SAME'
  def reaches(start,target):
   seen={start};pending=[start]
   while pending:
    n=pending.pop()
    for e in graph['edges']:
-    if e['scope']==scope and e['status']=='PROVEN' and e.get('condition') in [None,*assumptions] and e['before']==n and e['after'] not in seen:
+    if e['scope']==scope and e['status']=='PROVEN' and (e.get('condition') is None or e['condition'] in active) and e['before']==n and e['after'] not in seen:
      if e['after']==target:return True
      seen.add(e['after']);pending.append(e['after'])
   return False

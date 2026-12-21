@@ -858,5 +858,14 @@
       "refusals": 22
     },
     "first_execution": "BLOCKED"
+  },
+  "t321_t350": {
+    "conditional_order": "strict scoped assumptions, private replay pending",
+    "isolated_pair": "host synthetic only",
+    "native_title_authority": "BLOCKED",
+    "normal_stack_disjointness": "conditional",
+    "entry_context": "UNKNOWN",
+    "historical_equivalence": "UNKNOWN",
+    "first_execution": "BLOCKED"
   }
 }

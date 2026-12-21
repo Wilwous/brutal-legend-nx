@@ -141,6 +141,7 @@ EXACT = {
     'tools/observation_order.py',
     'tests/observation-order/test_order.py',
     'tests/image-write-authority/test_contract.py',
+    'tests/image-write-authority/isolation.cpp',
     'runtime/horizon/writable_image.h',
     'tests/writable-image/contract.cpp',
     'tests/writable-image/draft.cpp',

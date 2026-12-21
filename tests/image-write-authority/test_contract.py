@@ -24,4 +24,27 @@ class ObservationBoundary(unittest.TestCase):
   self.assertNotEqual(store(final,7,('alias',)),final)
  def test_missing_last_byte_does_not_establish_initialization_independence(self):
   self.assertNotEqual(store(store(self.a,0,self.left),4,self.right[:3]),store(store(self.b,0,self.left),4,self.right[:3]))
+ def test_byte_projection_at_each_cut(self):
+  # Two distinct symbolic initial states. Bit i selects observed byte i.
+  cuts=[(self.a,self.b)]
+  for offset,payload in [(0,self.left),(4,self.right)]:
+   cuts.append(tuple(store(v,offset,payload) for v in cuts[-1]))
+  counts=[]
+  for (x,y),live in zip(cuts,(255,240,0)):
+   differences=sum((a!=b)<<i for i,(a,b) in enumerate(zip(x,y)))
+   self.assertEqual(differences,live)
+   counts.append(sum(not(mask&differences) for mask in range(256)))
+  self.assertEqual(counts,[1,16,256])
+  self.assertEqual(counts[0]*counts[1]*counts[2],4096)
+ def test_aligned_stack_intersection_by_residue(self):
+  # Normalized offsets only. No title address or payload.
+  spans=[(-40,8),(-32,8),(-24,8),(-16,8),(-8,4),(-496,4)]
+  self.assertEqual(sum(n for _,n in spans),40)
+  for residue in range(0,16,4):
+   word=0x10000+residue
+   candidates={p for d,n in spans for p in range(word-d-n+1,word+4-d) if p%16==0}
+   oracle={word+i-d-j for d,n in spans for i in range(4) for j in range(n)
+           if (word+i-d-j)%16==0}
+   self.assertEqual(candidates,oracle)
+   self.assertTrue(candidates)
 if __name__=='__main__':unittest.main()

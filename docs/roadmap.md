@@ -1,5 +1,11 @@
 # Research roadmap — title readiness evidence
 
+**T321–T350 PARTIAL.** [Isolated publication](research/title-compatibility-critical-path.md#t321t350-isolated-publication) passes on the host
+for a detached synthetic pair. No title authority. Revalidate private order
+queries with explicit scope-local condition lists before citing them.
+Next, demonstrate complete observer confinement for the proposed entry,
+including exceptional paths and context effects. Original execution NO-GO.
+
 **T281–T300 PARTIAL.** [Dependency decision](research/title-compatibility-critical-path.md#t281t300-dependency-decision)
 covers the import and stream limits, two standalone ANSI subsets and the
 detached BIKi index. Host tests and Switch ELF link passed at 3b7c30c.
