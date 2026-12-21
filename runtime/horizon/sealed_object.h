@@ -93,7 +93,7 @@ class Metadata {
   public:
   Reader(const Reader&)=delete;Reader(Reader&&)=default;
   uint32_t base()const{require(be32(object_.read(0,0,4))==ref_.guest,Fault::ownership,"header pointer association");return base_;}
-  uint32_t header_address()const{base();return ref_.guest;}
+  uint32_t header_address()const{base();header_->validate_readable();return ref_.guest;}
   std::vector<std::byte> header_bytes(uint32_t offset,uint32_t size)const{base();return header_->read(offset,size);}
   uint32_t header_size()const{return ref_.length;}
   std::vector<Space::Handle> registrations()const{auto h=object_.registrations();h.push_back(header_handle_);return h;}

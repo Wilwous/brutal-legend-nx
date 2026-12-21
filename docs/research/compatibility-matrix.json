@@ -867,5 +867,18 @@
     "entry_context": "UNKNOWN",
     "historical_equivalence": "UNKNOWN",
     "first_execution": "BLOCKED"
+  },
+  "t351_t370": {
+    "native_confinement": "PARTIAL",
+    "observer_completeness": "UNKNOWN",
+    "memory_authority": "PARTIAL",
+    "register_dependencies": "PARTIAL",
+    "stack_pcr_tls": "PARTIAL",
+    "exceptions": "UNKNOWN",
+    "pre_effect": "PARTIAL",
+    "stop": "PARTIAL",
+    "entry_publication": "BLOCKED",
+    "historical_equivalence": "BLOCKED",
+    "first_execution": "BLOCKED"
   }
 }

@@ -101,6 +101,12 @@ class Buffer {
   Reader(const Reader&)=delete;Reader&operator=(const Reader&)=delete;
   Reader(Reader&& other)noexcept:state_(std::move(other.state_)){}
   ~Reader(){if(state_){try{std::lock_guard lock(state_->mutex);if(!state_->readers)std::terminate();--state_->readers;if(!state_->readers&&state_->closing)state_->discard_locked();}catch(...){std::terminate();}}}
+  void validate_readable()const{
+   require(bool(state_),Fault::stale,"moved header reader");
+   std::lock_guard lock(state_->mutex);
+   require(state_->published&&!state_->released&&state_->readers,Fault::stale,"closed header reader");
+   state_->space.validate_readable(*state_->view);
+  }
   std::vector<std::byte> read(uint64_t offset,uint64_t length)const{
    require(bool(state_),Fault::stale,"moved header reader");std::lock_guard lock(state_->mutex);
    require(state_->published&&!state_->released&&state_->readers,Fault::stale,"closed header reader");

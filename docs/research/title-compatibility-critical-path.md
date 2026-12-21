@@ -369,3 +369,56 @@ provider and exceptional paths through the pre-initializer fence. Demonstrate
 that each externally visible effect can be deferred until successful validation,
 or supply its independently justified input and ordering. One escaped readable
 handle or callback before the second store suffices to reject isolation.
+
+## T351–T370 bounded entry decision
+
+**PARTIAL engineering, title entry BLOCKED.** The T9/T10 normal-route summary
+bounds the guest projection. Private manifests and conditional order queries
+were unavailable here. No complete mutation ledger or observer closure is claimed.
+
+| Producer and effect | Consumer, lifetime and authority | Ordering and decision |
+|---|---|---|
+| Entry r1 and frame updates | Thread stack EAs, backchain and outgoing SP, through stop | VERIFIED dependency. Store precedes base update. Validate each widened interval, alignment, originally owned RW backing and separation from image/PCR/TLS throughout. Live state UNKNOWN. |
+| Saved GPRs r28–r31 and root LR | Stack reader or fault observer until overwritten | PARTIAL. Six saves touch 40 bytes within 492, without rights over the gap. Bind actual payloads or prove all reads irrelevant. Root LR supplies bytes, not this helper target. |
+| Register temporaries and helper link | Matched direct call and continuation within 19 sites | PARTIAL. Use only defined bits. Identity reads do not prove a live payload. Bind each mutation and its stop/fault visibility to the private ledger. |
+| CTR, CR, XER, FPR, r2 and r13 | Thread, handlers and providers beyond normal projection | VERIFIED no direct normal dependency per T9. No license to seed arbitrary inputs. PCR/TLS identity, initialization, lifetime and exceptional uses UNKNOWN. |
+| Two fixed BE32 stores | Image owner and any alias until replacement | PARTIAL. All eight normal memory sites are stores. No ordinary load or ordinary import on this path. Initial-byte independence requires exclusive completion before observation, no competing aliases or interim fault exposure. |
+| Provider, APC, callback, diagnostic and SDK effects | Other threads, registries, trace sink and retained host references, possibly beyond stop | UNKNOWN. Launch, observation and exception hooks may precede a store or outlive it. Require scope-specific ordering evidence and a closed observer set. |
+| Stop and faults | Host owner, dispatcher and exception handlers at any prefix | BLOCKED. Exclude the following initializer before execution. An exception after one visible save distinguishes abort from no execution. No silent rollback or C++ substitute for guest exception delivery. |
+
+### Enforcement and residual counterexample
+
+Minimum intended authority is a single admitted thread, private context,
+retained stack, PCR/TLS, the two writable destinations and a frozen helper
+edge. No extra grants, external callbacks or externally visible diagnostics.
+This profile is a HYPOTHESIS for title entry. Space owners, raw host aliases,
+TLS current scope, dispatch implementations, shared module state, observers
+and handlers remain trusted. Leases retain lifetime, not immutable permissions.
+
+Image binding now rejects prior extra loans, acquires explicit host supplements
+with image loans, unwinds failed acquisition and closes late grants. Module
+and writable fixtures explicitly declare metadata and output. A malformed
+site no longer reaches the site observer. Return LR is checked around that
+observer. Denied indirect dispatch preserves the prior target. Cooperative
+stop is sampled at dispatch, around observation and on planned memory-site
+consumption. This cannot revoke an operation after its last poll. Diagnostics
+and accepted callbacks can themselves be observable. Header address export
+now checks live read access, including for a missing field. Consumers must
+still validate at use.
+
+Confinement, stack isolation, pre-effect enforcement and stop are PARTIAL.
+A valid four-byte site can select a different aligned word in the same RW
+loan. Even an exact final event count cannot reject that write beforehand.
+Require a trusted ordered site and effective-address contract derived from
+the frozen ledger, including the helper return and forbidden successor.
+Enforce it before callbacks and memory effects with stable authority. Reject
+unknown exceptional paths. Publication is VERIFIED only for the earlier
+detached pair. Full entry publication and historical equivalence remain BLOCKED.
+
+Linux Debug, Release and ASan+UBSan exercised the real Horizon headers with
+a test-only PPC type substitute for the fence harness. Variable imports used
+no substitute (127 positive, 89 refusals, 16 byte comparisons, zero remaining
+allocations and leases per profile). No SDK ABI, migrated generated fixture,
+Switch run, private order or original execution result follows. The previous
+compatibility ELF belongs to the preceding revision. Require fresh CI results
+for both ELF targets. No NRO or admission change.

@@ -31,13 +31,15 @@ class Scope {
     const Site* site=std::exchange(pending_,nullptr);
     if(!site||site->width!=width||site->kind!=(access==Access::read?SiteKind::read:SiteKind::write))
       throw Error(Fault::unsupported,"unadmitted generated memory site");
+    checkpoint(site->pc);
   }
   void dispatch(Function f,bool indirect=false){
+    checkpoint(f.address);
     execution_.validate_entry();
     if(image_guard_)image_guard_(active_.empty()?f.address:0);
     diagnostic::PhaseBinding execution_phase{5};
     if(f.finite_fpr&&(!std::isfinite(guest_.context.f1.f64)||!std::isfinite(guest_.context.f2.f64)))throw Error(Fault::unsupported,"unadmitted nonfinite FPR arguments");
-    if(!plan_){++calls;diagnostic::emit(diagnostic::Kind::function_enter,f.address);f.implementation(guest_.context,nullptr);return;}
+    if(!plan_){if(indirect)guest_.context.last_indirect_target=f.address;++calls;diagnostic::emit(diagnostic::Kind::function_enter,f.address);f.implementation(guest_.context,nullptr);return;}
     uint32_t expected=plan_->exit;
     if(active_.empty()){
       if(pending_||std::find(plan_->roots.begin(),plan_->roots.end(),f.address)==plan_->roots.end())throw Error(Fault::unsupported,"unadmitted root");
@@ -47,7 +49,7 @@ class Scope {
       expected=site->pc+4;
     }
     if(guest_.context.lr!=expected||returns_.size()>=32)throw Error(Fault::unsupported,"call LR/depth admission");
-    returns_.push_back(expected);active_.push_back(f.address);++calls;diagnostic::emit(f.name.starts_with("__imp__")?diagnostic::Kind::import_admitted:diagnostic::Kind::function_enter,f.address);
+    returns_.push_back(expected);active_.push_back(f.address);if(indirect)guest_.context.last_indirect_target=f.address;++calls;diagnostic::emit(f.name.starts_with("__imp__")?diagnostic::Kind::import_admitted:diagnostic::Kind::function_enter,f.address);
     try{f.implementation(guest_.context,nullptr);
       if(pending_||guest_.context.lr!=expected)throw Error(Fault::unsupported,"return target admission");
     }catch(...){pending_=nullptr;returns_.pop_back();active_.pop_back();throw;}
@@ -75,6 +77,7 @@ class Scope {
   Scope(const Scope&)=delete;
   ~Scope(){if(current_!=this)std::terminate();current_=nullptr;PPCFPSCRRegister::Platform::setcsr(host_csr_);}
   void lend(Space::Handle h){
+    if(image_guard_)throw Error(Fault::ownership,"bound image grants are closed");
     if(loans_.size()>=64)throw Error(Fault::exhausted,"scope capability limit");
     for(auto old:loans_)if(h.address<uint64_t(old.address)+old.size&&old.address<uint64_t(h.address)+h.size)throw Error(Fault::ownership,"overlapping scope capability");
     Space::Lease lease(guest_.space(),h);loans_.push_back(h);pins_.push_back(std::move(lease));
@@ -84,18 +87,28 @@ class Scope {
   static void deny_exception(PPCContext& ctx){current(ctx);diagnostic::emit(diagnostic::Kind::exceptional_rejected);throw Error(Fault::unsupported,"guest exceptional transfer denied");}
   static void deny_instruction(PPCContext& ctx){current(ctx);diagnostic::emit(diagnostic::Kind::instruction_rejected);throw Error(Fault::unsupported,"unsupported guest instruction denied");}
   static Scope& current(PPCContext& context){if(!current_||&current_->guest_.context!=&context)throw Error(Fault::no_thread,"missing or foreign generated thread context");return *current_;}
-  void poll(uint32_t address){
-    ++polls;ProbeControl::poll();if(observer_)observer_(address);
+ private:
+  void checkpoint(uint32_t address){
+    ProbeControl::poll();
     if(!stop_)return;
     auto state=stop_->state();
     if(state==synthetic::CooperativeStop::State::requested){if(!stop_->safe_boundary())throw Error(Fault::unsupported,"stop transition race");diagnostic::emit(diagnostic::Kind::stop_observed,address);throw Stopped{this};}
     if(state!=synthetic::CooperativeStop::State::running)throw Error(Fault::unsupported,"execution after stop");
   }
+  void poll(uint32_t address){
+    checkpoint(address);
+    diagnostic::site(address);++polls;
+    if(observer_){observer_(address);checkpoint(address);}
+  }
+ public:
   void point(uint32_t pc){
-    diagnostic::site(pc);poll(pc);if(!plan_)return;
+    if(!plan_){poll(pc);return;}
     if(pending_||active_.empty())throw Error(Fault::unsupported,"orphan or unconsumed site");
     for(const auto&site:plan_->sites)if(site.pc==pc){
       if(site.owner!=active_.back())throw Error(Fault::unsupported,"site/function ownership");
+      if(site.kind==SiteKind::ret && guest_.context.lr!=returns_.back())
+        throw Error(Fault::unsupported,"invalid return before observation");
+      poll(pc);
       if(site.kind==SiteKind::ret){if(guest_.context.lr!=returns_.back()){diagnostic::emit(diagnostic::Kind::branch_rejected,1);throw Error(Fault::unsupported,"generated return target rejected");}}
       else if(site.kind!=SiteKind::branch)pending_=&site;
       return;
@@ -105,7 +118,7 @@ class Scope {
   static void prologue(PPCContext& context,uint8_t* base,std::string_view name){
     auto&s=current(context);if(base)throw Error(Fault::argument,"raw base context admission");
     if(name.starts_with("__imp__"))name.remove_prefix(7);
-    for(auto f:s.functions_)if(f.name==name){if(s.plan_&&(s.active_.empty()||s.active_.back()!=f.address))throw Error(Fault::unsupported,"prologue without admitted dispatch");diagnostic::site(f.address);s.poll(f.address);s.execution_.validate_entry();
+    for(auto f:s.functions_)if(f.name==name){if(s.plan_&&(s.active_.empty()||s.active_.back()!=f.address))throw Error(Fault::unsupported,"prologue without admitted dispatch");s.poll(f.address);s.execution_.validate_entry();
       if(s.image_guard_)s.image_guard_(s.active_.size()==1?f.address:0);
       ++guest_entries;return;}
     throw Error(Fault::unsupported,"unadmitted generated function prologue");
@@ -129,6 +142,6 @@ class Scope {
     for(auto f:s.functions_)if(f.implementation==function){s.dispatch(f);return;}
     throw Error(Fault::unsupported,"unadmitted direct call");
   }
-  static void indirect(PPCContext& context,uint8_t* base,uint32_t address){auto&s=current(context);if(base)throw Error(Fault::argument,"raw indirect-call base");for(auto f:s.functions_)if(f.address==address){context.last_indirect_target=address;s.dispatch(f,true);return;}diagnostic::emit(diagnostic::Kind::branch_rejected,3);throw Error(Fault::unsupported,"unadmitted indirect target");}
+  static void indirect(PPCContext& context,uint8_t* base,uint32_t address){auto&s=current(context);if(base)throw Error(Fault::argument,"raw indirect-call base");for(auto f:s.functions_)if(f.address==address){s.dispatch(f,true);return;}diagnostic::emit(diagnostic::Kind::branch_rejected,3);throw Error(Fault::unsupported,"unadmitted indirect target");}
 };
 }

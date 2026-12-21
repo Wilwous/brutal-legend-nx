@@ -56,9 +56,14 @@ class Binding {
   require(p.imports==(imports==ImportPolicy::compare_leaf?std::vector<Import>{{0x11b,1}}:std::vector<Import>{}),"selected native import manifest");
   map_=std::make_shared<const Map>(functions,control);
  }
- void lend(Scope& scope){
+ // Only the trusted host assembling a fixture can select supplemental
+ // allocations. No late additions once the dispatch map is installed.
+ void lend(Scope& scope,std::span<const Space::Handle> supplemental={}){
   require(scope.belongs_to(module_,space_)&&!scope.image_guard_&&!scope.calls&&scope.plan_,
           "foreign or already used native scope");
+  // Constructor loans are the guest stack, PCR and TLS. No foreign window
+  // may ride along when this scope becomes an image-bound dispatcher.
+  require(scope.loans_.size()==3 && scope.pins_.size()==3,"unexpected pre-bound loan");
   auto& plan=*scope.plan_;
   require(std::equal(scope.functions_.begin(),scope.functions_.end(),map_->functions.begin(),map_->functions.end(),same)
           &&plan.exit==map_->control.exit&&std::equal(plan.roots.begin(),plan.roots.end(),map_->roots.begin(),map_->roots.end())
@@ -69,6 +74,7 @@ class Binding {
   const auto first=scope.loans_.size();
   try{
    for(auto h:image_.handles())scope.lend(h);
+   for(auto h:supplemental)scope.lend(h);
    // All registrations are pinned now. Recheck the exact initialized
    // generations after acquiring leases and permissions again at dispatch.
    std::vector<Space::Handle> writable;

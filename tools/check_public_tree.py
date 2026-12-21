@@ -233,6 +233,7 @@ EXACT = {
     'tests/native-image-binding/probe.h',
     'tests/native-image-binding/probe.cpp',
     'tests/native-image-binding/host.cpp',
+    'tests/native-image-binding/fence.cpp',
     'tests/native-image-binding/fixture.py',
     'tests/native-image-binding/run.py',
     'tests/native-image-binding/templates/codegen/pch_h.inja',

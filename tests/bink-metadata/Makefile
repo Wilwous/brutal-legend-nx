@@ -23,3 +23,6 @@ module.elf: module.o leaf.o mapping.o hooks.o
 
 compatibility.elf: /src/tests/bink-metadata/compatibility.cpp
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) $< -lnx -o $@
+
+fence.elf: /src/tests/native-image-binding/fence.cpp
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) $< -lnx -o $@

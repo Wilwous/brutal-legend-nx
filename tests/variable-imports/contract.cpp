@@ -21,6 +21,15 @@ int main(){try{nm::VariableKey key{"xboxkrnl.exe",0x193,nm::ImportKind::variable
    auto raw=s.read(0x43000000,4);for(unsigned i=0;i<4;++i){check(raw[i]==nm::word(0x42000000)[i]);++bytes;}
    no([&]{reader.field(0,0x20401);});no([&]{reader.field(reader.header_address(),0x20400);});
    if(variant==3)no([&]{reader.field(reader.header_address(),0x20401);});else{auto field=reader.field(reader.header_address(),0x20401);if(variant==1){check(field.address()==0);no([&]{field.value();});}else{check(field.address()==0x4000001c);check(field.value()==(variant==2?0u:21u));}}
+   if(variant!=3){
+    auto field=reader.field(reader.header_address(),0x20401);
+    auto header=h.registration(m,h.reference());
+    auto address=field.address();
+    s.protect(header,Permission::none);
+    no([&]{(void)field.address();});
+    s.protect(header,Permission::read);
+    check(field.address()==address);
+   }
    auto slot=handles[0];s.protect(slot,Permission::none);no([&]{reader.cell_address();});s.protect(slot,Permission::read);no([&]{s.store<uint32_t>(slot.address,0);});no([&]{s.release(slot);});
    registry.withdraw(key,pref);check(registry.active()==0);no([&]{binding.acquire(m,ref);});check(reader.cell_address()==0x42000000);check(!binding.close());
   }

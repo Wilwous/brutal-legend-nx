@@ -1,9 +1,15 @@
 # Research roadmap — title readiness evidence
 
+**T351–T370 PARTIAL.** [Bounded entry decision](research/title-compatibility-critical-path.md#t351t370-bounded-entry-decision).
+Host controls cover grant closure, stop sampling, indirect target and header
+revocation. Require SDK validation and fresh compatibility ELF results.
+Next bind ordered sites to exact addresses before effects and qualify private
+observer order. Original execution NO-GO. Earlier milestones follow.
+
 **T321–T350 PARTIAL.** [Isolated publication](research/title-compatibility-critical-path.md#t321t350-isolated-publication) passes on the host
 for a detached synthetic pair. No title authority. Revalidate private order
 queries with explicit scope-local condition lists before citing them.
-Next, demonstrate complete observer confinement for the proposed entry,
+Prior objective, demonstrate complete observer confinement for the proposed entry,
 including exceptional paths and context effects. Original execution NO-GO.
 
 **T281–T300 PARTIAL.** [Dependency decision](research/title-compatibility-critical-path.md#t281t300-dependency-decision)
