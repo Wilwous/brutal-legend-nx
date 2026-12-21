@@ -9,7 +9,37 @@ namespace brutal::horizon {
 using foundation::Error;using foundation::Fault;using foundation::Permission;using foundation::Access;
 // Logical guest mappings, never fixed host mappings or executable host storage.
 // Global order: Space lock -> underlying checked arena lock. No reverse path.
+namespace native_image {class Binding;}
 class Space {
+  friend class Scope;
+  friend class GuestThread;
+  friend class native_image::Binding;
+  bool running_{},denied_{};
+  void gate(bool trusted=false){
+    if(running_&&(!trusted||denied_)){
+      denied_=true;
+      throw Error(Fault::ownership,"unmediated exact access");
+    }
+  }
+  struct Window {
+    Space* p;
+    explicit Window(Space* s):p(s){
+      if(p){
+        std::lock_guard lock(p->mutex_);
+        p->gate();
+        p->running_=true;p->denied_=false;
+      }
+    }
+    Window(const Window&)=delete;
+    void finish(){
+      if(p){
+        std::lock_guard lock(p->mutex_);
+        p->gate(true);
+        p->running_=false;p=nullptr;
+      }
+    }
+    ~Window(){if(p){std::lock_guard lock(p->mutex_);p->running_=false;}}
+  };
  public:
   struct Handle {uint64_t owner{},id{};uint32_t address{},size{};};
  private:
@@ -180,18 +210,24 @@ class Space {
       throw Error(Fault::ownership,"view backing mismatch");
     memory_.validate(v.backing,Access::read);
   }
-  std::vector<std::byte> read(const View& v){
-    std::lock_guard lock(mutex_);auto&r=owned(v.handle);diagnostic::AllocationBinding allocation(owner_,r.h.id);
+  std::vector<std::byte> read(const View& v){return checked_read(v,false);}
+ private:
+  std::vector<std::byte> checked_read(const View& v,bool trusted){
+    std::lock_guard lock(mutex_);gate(trusted);auto&r=owned(v.handle);diagnostic::AllocationBinding allocation(owner_,r.h.id);
     if(v.backing.allocation.owner!=r.backing.owner||v.backing.allocation.id!=r.backing.id)
       throw Error(Fault::ownership,"view backing mismatch");
     return memory_.read(v.backing);
   }
-  void write(const View& v,std::span<const std::byte> bytes){
-    std::lock_guard lock(mutex_);auto&r=owned(v.handle);diagnostic::AllocationBinding allocation(owner_,r.h.id);
+ public:
+  void write(const View& v,std::span<const std::byte> bytes){return checked_write(v,bytes,false);}
+ private:
+  void checked_write(const View& v,std::span<const std::byte> bytes,bool trusted){
+    std::lock_guard lock(mutex_);gate(trusted);auto&r=owned(v.handle);diagnostic::AllocationBinding allocation(owner_,r.h.id);
     if(v.backing.allocation.owner!=r.backing.owner||v.backing.allocation.id!=r.backing.id)
       throw Error(Fault::ownership,"view backing mismatch");
     memory_.write(v.backing,bytes);
   }
+ public:
   struct WordWrite {Handle owner;uint32_t address,value;};
   // Bounded atomic publication of disjoint BEu32 cells in this Space. Used by
   // process TLS retirement: validate every owner/permission before changing any
@@ -200,7 +236,7 @@ class Space {
   void write_words(std::span<const WordWrite> words){
     if(words.empty()||words.size()>64)throw Error(Fault::bounds,"word transaction budget");
     std::array<foundation::View,64> views{};std::array<std::array<std::byte,4>,64> bytes{};
-    std::lock_guard lock(mutex_);
+    std::lock_guard lock(mutex_);gate();
     for(size_t i=0;i<words.size();++i){const auto w=words[i];auto&r=owned(w.owner);
       if((w.address&3)||w.address<r.h.address||uint64_t(w.address)+4>uint64_t(r.h.address)+r.h.size||uint64_t(w.address)+4>0x100000000ull)
         throw Error(Fault::bounds,"word transaction extent/alignment");
@@ -213,7 +249,7 @@ class Space {
   // Trusted bounded leaf transaction only: callback must not retain scratch or
   // reenter Space. No guest pointer is exposed; callback failure publishes nothing.
   template<class F> void update(const View& input,const View& output,F transform){
-    std::lock_guard lock(mutex_);auto&r=owned(input.handle);auto&o=owned(output.handle);diagnostic::AllocationBinding allocation(owner_,r.h.id);
+    std::lock_guard lock(mutex_);gate();auto&r=owned(input.handle);auto&o=owned(output.handle);diagnostic::AllocationBinding allocation(owner_,r.h.id);
     if(r.h.id!=o.h.id||input.backing.allocation.id!=r.backing.id||input.backing.allocation.owner!=r.backing.owner||
        output.backing.allocation.id!=r.backing.id||output.backing.allocation.owner!=r.backing.owner||
        input.backing.offset!=output.backing.offset||input.backing.length!=output.backing.length)
@@ -222,16 +258,22 @@ class Space {
     auto scratch=memory_.read(input.backing);transform(std::span(scratch));memory_.write(output.backing,scratch);
   }
   size_t leases(){std::lock_guard lock(mutex_);size_t n=0;for(auto&[id,r]:regions_){(void)id;n+=r.leases;}return n;}
-  std::vector<std::byte> read(uint32_t address,uint32_t size){
-    std::lock_guard lock(mutex_);auto&r=range(address,size);diagnostic::AllocationBinding allocation(owner_,r.h.id);
+  std::vector<std::byte> read(uint32_t address,uint32_t size){return checked_read(address,size,false);}
+ private:
+  std::vector<std::byte> checked_read(uint32_t address,uint32_t size,bool trusted){
+    std::lock_guard lock(mutex_);gate(trusted);auto&r=range(address,size);diagnostic::AllocationBinding allocation(owner_,r.h.id);
     return memory_.read(memory_.translate(r.backing.guest+(address-r.h.address),size,Access::read));
   }
+ public:
   void write(uint32_t address,std::span<const std::byte> bytes){
     if(bytes.empty()||bytes.size()>UINT32_MAX)throw Error(Fault::bounds,"invalid guest write size");
-    std::lock_guard lock(mutex_);auto&r=range(address,uint32_t(bytes.size()));diagnostic::AllocationBinding allocation(owner_,r.h.id);
+    std::lock_guard lock(mutex_);gate();auto&r=range(address,uint32_t(bytes.size()));diagnostic::AllocationBinding allocation(owner_,r.h.id);
     memory_.write(memory_.translate(r.backing.guest+(address-r.h.address),uint32_t(bytes.size()),Access::write),bytes);
   }
-  template<class T> T load(uint32_t address){auto bytes=read(address,sizeof(T));T value=0;for(auto b:bytes)value=T((value<<8)|std::to_integer<unsigned>(b));return value;}
+  template<class T> T load(uint32_t address){return scalar<T>(address,false);}
+ private:
+  template<class T> T scalar(uint32_t address,bool trusted){auto bytes=checked_read(address,sizeof(T),trusted);T value=0;for(auto b:bytes)value=T((value<<8)|std::to_integer<unsigned>(b));return value;}
+ public:
   template<class T> void store(uint32_t address,T value){std::array<std::byte,sizeof(T)> bytes{};for(size_t i=0;i<sizeof(T);++i){bytes[sizeof(T)-1-i]=std::byte(value&255);value=T(value>>8);}write(address,bytes);}
   static std::pair<size_t,size_t> totals(){return {live_total_.load(),lease_total_.load()};}
   size_t live(){std::lock_guard lock(mutex_);return regions_.size();}

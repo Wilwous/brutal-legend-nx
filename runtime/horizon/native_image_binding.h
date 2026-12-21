@@ -85,7 +85,7 @@ class Binding {
                bytes=image_.plan_.tls_file_size](uint32_t root){
     (void)map;
     for(auto& v:views)space.validate_readable(v);
-    if(root==entry&&bytes)guest.validate_static_tls(space.read(tls,bytes));
+    if(root==entry&&bytes)guest.validate_static_tls(space.checked_read(tls,bytes,true));
     for(auto h:rw)require(space.info(h).permission==Permission::read_write,"native entry RW revoked");
    };
    validate_image();

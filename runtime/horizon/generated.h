@@ -96,6 +96,7 @@ class Scope {
       expected=site->pc+4;
     }
     if(guest_.context.lr!=expected||returns_.size()>=32)throw Error(Fault::unsupported,"call LR/depth admission");
+    Space::Window window(exact()&&active_.empty()?&guest_.space():nullptr);
     if(exact()&&!active_.empty())++cursor_;
     returns_.push_back(expected);active_.push_back(f.address);if(indirect)guest_.context.last_indirect_target=f.address;++calls;diagnostic::emit(f.name.starts_with("__imp__")?diagnostic::Kind::import_admitted:diagnostic::Kind::function_enter,f.address);
     try{f.implementation(guest_.context,nullptr);
@@ -103,7 +104,7 @@ class Scope {
         demand(!aborted_&&pending_&&pending_->kind==SiteKind::ret&&guest_.context.lr==expected);
         verify_live();checkpoint(pending_->pc);
         demand(active_.size()==1?cursor_+1==route_.size():cursor_+1<route_.size());
-        pending_=nullptr;++cursor_;finished_=cursor_==route_.size();
+        window.finish();pending_=nullptr;++cursor_;finished_=cursor_==route_.size();
       }
       if(pending_||guest_.context.lr!=expected)throw Error(Fault::unsupported,"return target admission");
     }catch(...){pending_=nullptr;returns_.pop_back();active_.pop_back();throw;}
@@ -199,7 +200,7 @@ class Scope {
     T v{};
     if(s.exact()){
       demand(std::unsigned_integral<T> && !std::same_as<T,bool>);
-      for(auto b:s.guest_.space().read(*s.route_[s.cursor_].view))v=T((v<<8)|std::to_integer<unsigned>(b));
+      for(auto b:s.guest_.space().checked_read(*s.route_[s.cursor_].view,true))v=T((v<<8)|std::to_integer<unsigned>(b));
       ++s.cursor_;
     }else v=s.guest_.space().load<T>(address);
     ++s.reads;return v;
@@ -211,7 +212,7 @@ class Scope {
       demand(std::unsigned_integral<T> && !std::same_as<T,bool>);
       std::array<std::byte,sizeof(T)> bytes{};
       for(auto i=bytes.size();i;i--){bytes[i-1]=std::byte(value&255);value=T(value>>8);}
-      s.guest_.space().write(*s.route_[s.cursor_].view,bytes);++s.cursor_;
+      s.guest_.space().checked_write(*s.route_[s.cursor_].view,bytes,true);++s.cursor_;
     }else s.guest_.space().store<T>(address,value);
     ++s.writes;
   }

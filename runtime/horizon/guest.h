@@ -127,7 +127,7 @@ class GuestThread {
       const auto h=t.allocations_[0];const uint64_t high=uint64_t(h.address)+h.size,sp=t.context.r1.u64;
       if(!h.owner||!h.id||h.size<192||high>0x100000000ull||sp>UINT32_MAX||sp<uint64_t(h.address)+64||sp>high-128||(sp&15)||
          t.context.r13.u64!=t.pcr.address||t.context.r2.u64!=0x82020000||t.context.msr!=PPCContext{}.msr||
-         t.space_.load<uint64_t>(t.pcr.address+0x30)!=t.pcr.address||t.space_.load<uint32_t>(t.pcr.address)!=t.tls.address)
+         t.space_.scalar<uint64_t>(t.pcr.address+0x30,true)!=t.pcr.address||t.space_.scalar<uint32_t>(t.pcr.address,true)!=t.tls.address)
         {diagnostic::emit(diagnostic::Kind::abi_rejected,uint32_t(Fault::argument));
          throw Error(Fault::argument,"guest startup/context admission");}
       uint64_t lo=h.address,hi=high;

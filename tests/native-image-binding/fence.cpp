@@ -17,7 +17,7 @@ bool refuses(auto f){
   try{f();}catch(const h::Error&){return true;}
   return false;
 }
-enum class Case {ok,foreign_context,adjacent,width,mode,payload,foreign,skip,repeat,bad_target,bad_return,
+enum class Case {ok,raw,peek,alias,batch,edit,worker,foreign_context,adjacent,width,mode,payload,foreign,skip,repeat,bad_target,bad_return,
                  indirect,early,missing_ret,repeat_effect,context,revoked,stop,wrong_base,wrong_view,wrong_sp,overflow};
 Case scenario;
 constexpr uint32_t dest=root+4096+64;
@@ -36,6 +36,33 @@ void exact_entry(PPCContext& ctx,uint8_t*){
   if(scenario!=Case::skip)s.point(root);
   if(scenario==Case::repeat)s.point(root);
   s.point(root+4);
+  if(scenario==Case::raw)memory->store<uint32_t>(dest+4,42);
+  if(scenario==Case::peek)(void)memory->load<uint32_t>(dest+4);
+  if(scenario==Case::batch){
+    h::Space::WordWrite w[]={{data_handle,dest+4,42}};
+    memory->write_words(w);
+  }
+  if(scenario==Case::edit){
+    auto r=memory->view(dest+4,4,h::Access::read);
+    auto w=memory->view(dest+4,4,h::Access::write);
+    memory->update(r,w,[](auto){check(false,"update callback");});
+  }
+  if(scenario==Case::worker){
+    auto probe=[]{
+      auto r=memory->view(dest+4,4,h::Access::read);
+      check(refuses([&]{(void)memory->read(r);}),"retained read");
+    };
+#ifdef __SWITCH__
+    probe();
+#else
+    std::thread t(probe);t.join();
+#endif
+  }
+  if(scenario==Case::alias){
+    auto v=memory->view(dest+4,4,h::Access::write);
+    std::array<std::byte,4> b{std::byte{1}};
+    check(refuses([&]{memory->write(v,b);}),"view denied");
+  }
   if(scenario==Case::context)ctx.r1.u64-=16;
   if(scenario==Case::revoked){
 #ifdef __SWITCH__
@@ -178,7 +205,7 @@ int main(){
       auto stale=space.view(extra.address,4,h::Access::write);
       space.decommit(extra);space.commit(extra);
       check(refuses([&]{space.validate_exact(stale,extra,extra.address,4,h::Access::write);}),"recommitted epoch");
-      for(auto c:{Case::ok,Case::foreign_context,Case::adjacent,Case::width,Case::mode,Case::payload,Case::foreign,
+      for(auto c:{Case::ok,Case::raw,Case::peek,Case::alias,Case::batch,Case::edit,Case::worker,Case::foreign_context,Case::adjacent,Case::width,Case::mode,Case::payload,Case::foreign,
                   Case::skip,Case::repeat,Case::bad_target,Case::bad_return,Case::indirect,Case::early,
                   Case::missing_ret,Case::repeat_effect,Case::context,Case::revoked,Case::stop,
                   Case::wrong_base,Case::wrong_view,Case::wrong_sp,Case::overflow}){
@@ -220,7 +247,7 @@ int main(){
         }
         pending_stop=nullptr;
       }
-      std::puts("exact cases=22");
+      std::puts("exact cases=28");
     }
     space.release(extra);
   }

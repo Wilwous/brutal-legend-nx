@@ -1,5 +1,7 @@
 # Apple Silicon synthetic trace integrity
 
+**T401–T430 PARTIAL.** Exact Space byte gate. See the title compatibility critical path. Verify lowering and SP transitions before admission. Original execution NO-GO.
+
 **T371–T400 PARTIAL.** [Exact scalar admission](docs/research/title-compatibility-critical-path.md#t371t400-exact-scalar-admission)
 is opt-in. Synthetic host controls only. Check both ELFs on the current
 revision. Next qualify instruction coverage and SP versions against the

@@ -468,3 +468,24 @@ Next compare the private ordered effect ledger against independently reviewed
 generated-site coverage, including all changes of SP and the last edge before
 the excluded initializer. Do not generate or run title code. Missing mappings
 remain UNKNOWN. No new resource or SDK contract is inferred from this result.
+
+## T401–T430 exact execution authority
+
+* VERIFIED in the authored host harness. A native function with a retained
+  Space pointer could use scalar or view access between valid sites.
+  The exact root now gates public byte I/O, batch stores and updates under
+  that Space mutex through helper return and terminal validation. A denied
+  attempt poisons completion even when caught. Previous effects remain.
+* PARTIAL. Generated macros use Scope and a null guest base. Only private
+  paths service admitted scalar views, PCR checks and image TLS validation.
+  Legacy range admission is unchanged. The test pointer is host supplied.
+  Its availability to actual generated code is UNKNOWN.
+* UNKNOWN. Mutable PPCContext, direct native calls outside dispatch,
+  diagnostics, other spaces, mapping management, SDK and asynchronous
+  work remain trusted or excluded. No sandbox or raw host pointer isolation.
+  Host activity after the window is outside the stop guarantee.
+* BLOCKED. Fingerprints and macro counts do not prove complete lowering.
+  Bind each private site and SP version to reviewed operations and inspect
+  final ARM64 loads, stores, aliases, calls and inlining. Check the excluded
+  successor independently. Entry values, exceptional observers, publication
+  and historical equivalence remain unresolved. No title authority.
