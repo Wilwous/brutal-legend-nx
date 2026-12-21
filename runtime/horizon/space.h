@@ -150,6 +150,17 @@ class Space {
     std::lock_guard lock(mutex_);auto&r=range(address,size);diagnostic::AllocationBinding allocation(owner_,r.h.id);
     return {r.h,memory_.translate(r.backing.guest+(address-r.h.address),size,access)};
   }
+  // Check a retained epoch against an independently derived operand.
+  // Actual read/write must consume this same view under the Space lock.
+  void validate_exact(const View& v,Handle h,uint32_t address,uint32_t width,Access mode){
+    std::lock_guard lock(mutex_);auto&r=owned(h);
+    if(v.handle.owner!=r.h.owner||v.handle.id!=r.h.id||
+       v.backing.allocation.owner!=r.backing.owner||v.backing.allocation.id!=r.backing.id||
+       uint64_t(r.h.address)+v.backing.offset!=address||!width||v.backing.length!=width||
+       uint64_t(address)+width>uint64_t(r.h.address)+r.h.size)
+      throw Error(Fault::ownership,"operand/view mismatch");
+    memory_.validate(v.backing,mode);
+  }
   // Full logical span, exact allocation token, current commitment/permissions.
   // Leases prevent release/decommit; protection can still change and is rechecked
   // at each admission and actual access. No page or permission model is duplicated.

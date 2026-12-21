@@ -880,5 +880,13 @@
     "entry_publication": "BLOCKED",
     "historical_equivalence": "BLOCKED",
     "first_execution": "BLOCKED"
+  },
+  "t371_t400": {
+    "authored_exact_scalar": "VERIFIED",
+    "ordered_hooks": "PARTIAL",
+    "instrumentation_coverage": "UNKNOWN",
+    "title_observer_order": "BLOCKED",
+    "title_entry": "BLOCKED",
+    "historical_equivalence": "BLOCKED"
   }
 }

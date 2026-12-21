@@ -1,9 +1,14 @@
 # Apple Silicon synthetic trace integrity
 
+**T371–T400 PARTIAL.** [Exact scalar admission](docs/research/title-compatibility-critical-path.md#t371t400-exact-scalar-admission)
+is opt-in. Synthetic host controls only. Check both ELFs on the current
+revision. Next qualify instruction coverage and SP versions against the
+private ledger. Original execution NO-GO. Earlier results below.
+
 **T351–T370 PARTIAL.** [Bounded entry decision](docs/research/title-compatibility-critical-path.md#t351t370-bounded-entry-decision).
 Host controls cover grant closure, stop sampling, indirect target and header
-revocation. Require SDK validation and fresh compatibility ELF results.
-Next bind ordered sites to exact addresses before effects and qualify private
+revocation. Baseline CI 50824899670 passed compatibility-elf.
+Prior objective, bind ordered sites to exact addresses before effects and qualify private
 observer order. Original execution NO-GO. Earlier milestones follow.
 
 **T321–T350 PARTIAL.** [Isolated publication](docs/research/title-compatibility-critical-path.md#t321t350-isolated-publication) passes on the host

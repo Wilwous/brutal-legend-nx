@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Wilwous
 #include "runtime/horizon/native_image_binding.h"
 #include <cstdio>
+#include <thread>
 
 namespace h=brutal::horizon;
 namespace n=h::native_image;
@@ -15,6 +16,55 @@ void check(bool ok,const char* name){
 bool refuses(auto f){
   try{f();}catch(const h::Error&){return true;}
   return false;
+}
+enum class Case {ok,foreign_context,adjacent,width,mode,payload,foreign,skip,repeat,bad_target,bad_return,
+                 indirect,early,missing_ret,repeat_effect,context,revoked,stop,wrong_base,wrong_view,wrong_sp,overflow};
+Case scenario;
+constexpr uint32_t dest=root+4096+64;
+h::Space* memory{};
+h::Space::Handle data_handle{};
+void exact_helper(PPCContext& ctx,uint8_t*){
+  auto& s=h::Scope::current(ctx);
+  if(scenario==Case::bad_return)ctx.lr+=4;
+  s.point(helper);
+}
+void exact_entry(PPCContext& ctx,uint8_t*){
+  using S=h::Scope;
+  auto& s=S::current(ctx);
+  if(scenario==Case::early)return;
+  if(scenario==Case::foreign)s.point(helper);
+  if(scenario!=Case::skip)s.point(root);
+  if(scenario==Case::repeat)s.point(root);
+  s.point(root+4);
+  if(scenario==Case::context)ctx.r1.u64-=16;
+  if(scenario==Case::revoked){
+#ifdef __SWITCH__
+    memory->protect(data_handle,h::Permission::read);
+#else
+    std::thread revoke([]{memory->protect(data_handle,h::Permission::read);});
+    revoke.join();
+#endif
+  }
+  if(scenario==Case::stop)pending_stop->request();
+  if(scenario==Case::foreign_context){
+    PPCContext other{};
+    check(refuses([&]{S::store<uint32_t>(other,dest,0x12345678);}),"wrong context");
+    // Even catching the denial cannot authorize the subsequent correct store.
+  }
+  if(scenario==Case::mode)(void)S::load<uint32_t>(ctx,dest);
+  if(scenario==Case::width)S::store<uint64_t>(ctx,dest,0x12345678);
+  S::store<uint32_t>(ctx,dest+(scenario==Case::adjacent?4:0),scenario==Case::payload?0:0x12345678);
+  if(scenario==Case::repeat_effect)S::store<uint32_t>(ctx,dest,0x12345678);
+  s.point(root+8);ctx.lr=root+12;
+  if(scenario==Case::indirect)S::indirect(ctx,nullptr,helper);
+  if(scenario==Case::bad_target)S::direct(&exact_entry,ctx,nullptr);
+  S::direct(&exact_helper,ctx,nullptr);
+  ctx.lr=exit_pc;
+  s.point(root+12);
+  S::store<uint64_t>(ctx,uint32_t(ctx.r1.u64)-16,0x0102030405060708ull);
+  s.point(root+16);
+  check(S::load<uint32_t>(ctx,dest)==0x12345678,"scalar read");
+  if(scenario!=Case::missing_ret)s.point(root+20);
 }
 void target(PPCContext&,uint8_t*){++entered;}
 void entry(PPCContext& ctx,uint8_t*){
@@ -106,6 +156,71 @@ int main(){
       binding.lend(scope,std::span(duplicate).first(1));
       scope.admit_range(extra.address,4);
       check(refuses([&]{scope.lend(extra);}),"supplemental grant set frozen");
+    }
+    {
+      using K=h::SiteKind;using E=h::ExactStep;using B=E::Base;
+      h::Function fx[]={{root,exact_entry,"exact_entry",true},{helper,exact_helper,"exact_helper",true}};
+      n::Boundary ranges[]={{root,24},{helper,4}};
+      h::Site seq[]={{root,root,K::branch,0,0},{root+4,root,K::write,4,0},
+        {root+8,root,K::direct,0,helper},{helper,helper,K::ret,0,0},
+        {root+12,root,K::write,8,0},{root+16,root,K::read,4,0},{root+20,root,K::ret,0,0}};
+      h::ControlPlan route{seq,roots,exit_pc};
+      auto code=id;code.contracts=n::contract_identity(ranges,route);
+      n::Binding exact(image,space,module,code,code,fx,ranges,route,fx,n::ImportPolicy::no_function_imports);
+      memory=&space;data_handle=image.handles()[1];
+      uint32_t sp=uint32_t(guest.context.r1.u64);
+      {
+        h::Scope observed_scope(guest,fx,7,nullptr,[](uint32_t){++observed;},&route);
+        E start[]={{root}};
+        check(refuses([&]{exact.lend_exact(observed_scope,sp,start);})&&
+              refuses([&]{observed_scope.invoke(root);})&&!observed_scope.calls,"no observer fallback");
+      }
+      auto stale=space.view(extra.address,4,h::Access::write);
+      space.decommit(extra);space.commit(extra);
+      check(refuses([&]{space.validate_exact(stale,extra,extra.address,4,h::Access::write);}),"recommitted epoch");
+      for(auto c:{Case::ok,Case::foreign_context,Case::adjacent,Case::width,Case::mode,Case::payload,Case::foreign,
+                  Case::skip,Case::repeat,Case::bad_target,Case::bad_return,Case::indirect,Case::early,
+                  Case::missing_ret,Case::repeat_effect,Case::context,Case::revoked,Case::stop,
+                  Case::wrong_base,Case::wrong_view,Case::wrong_sp,Case::overflow}){
+        scenario=c;guest.context.lr=exit_pc;guest.context.r1.u64=sp;
+        space.store<uint64_t>(dest,0);space.store<uint64_t>(sp-16,0);
+        brutal::synthetic::CooperativeStop stop;
+        pending_stop=&stop;
+        h::Scope scope(guest,fx,7,&stop,{},&route);
+        E steps[]={{root},{root+4,B::fixed,dest,space.view(dest,4,h::Access::write),0x12345678},
+          {root+8},{helper},{root+12,B::entry_sp,-16,space.view(sp-16,8,h::Access::write),0x0102030405060708ull},
+          {root+16,B::fixed,dest,space.view(dest,4,h::Access::read)},{root+20}};
+        if(c==Case::wrong_base)steps[4].base=B::r2;
+        if(c==Case::wrong_view)steps[1].view=space.view(extra.address,4,h::Access::write);
+        if(c==Case::overflow)steps[1].offset+=0x100000000ll;
+        bool denied=false,stopped=false,bound=false;
+        try{
+          exact.lend_exact(scope,sp+(c==Case::wrong_sp?16:0),steps);bound=true;
+          steps[1].offset+=4;
+          exact.invoke(scope,root);
+        }catch(const h::Error&){denied=true;}
+         catch(const h::Scope::Stopped& e){stopped=e.owner==&scope;}
+        if(c==Case::revoked)space.protect(data_handle,h::Permission::read_write);
+        const bool ok=c==Case::ok,stack=ok||c==Case::missing_ret;
+        const bool first=stack||c==Case::bad_target||c==Case::bad_return||c==Case::indirect||c==Case::repeat_effect;
+        check(stopped==(c==Case::stop)&&denied==(!ok&&!stopped)&&scope.route_complete()==ok,"route outcome");
+        check(bound==(c!=Case::wrong_sp&&c!=Case::wrong_base&&c!=Case::overflow&&c!=Case::wrong_view),"preflight");
+        auto count=scope.completed_steps();
+        size_t expected_cursor=ok?7:c==Case::missing_ret?6:c==Case::bad_return?3:first?2:
+          !bound||c==Case::early||c==Case::foreign||c==Case::skip?0:1;
+        check(count==expected_cursor,"cursor after refusal");
+        check(refuses([&]{scope.invoke(root);})&&count==scope.completed_steps(),"sticky abort or terminal");
+        check(scope.writes==unsigned(first)+unsigned(stack)&&scope.reads==unsigned(stack),"prefix effects");
+        // Literal octets, independent of production scalar conversion.
+        auto a=space.read(dest,8),b=space.read(sp-16,8);
+        const unsigned expected[]={18,52,86,120,0,0,0,0};
+        for(unsigned i=0;i<8;i++){
+          check(std::to_integer<unsigned>(a[i])==(first?expected[i]:0),"image bytes");
+          check(std::to_integer<unsigned>(b[i])==(stack?i+1:0),"stack bytes");
+        }
+        pending_stop=nullptr;
+      }
+      std::puts("exact cases=22");
     }
     space.release(extra);
   }

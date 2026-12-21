@@ -104,7 +104,69 @@ class Binding {
   if(bytes)guest.validate_static_tls(space_.read(image_.plan().tls_address,bytes));
   else guest.validate_static_tls({});
  }
+ // Host-selected straight-line profile with at most one matched direct call.
+ // The route is a trusted input. Site metadata comes from the frozen map.
+ void lend_exact(Scope& s,uint32_t sp,std::span<const ExactStep> steps){
+  require(Scope::current_==&s&&!s.aborted_&&!s.finished_,"inactive exact scope");
+  // A refused opt-in must not silently leave the weaker legacy path usable.
+  struct Preflight {
+   bool& aborted;bool ok{};
+   ~Preflight(){if(!ok)aborted=true;}
+  } preflight{s.aborted_};
+  using B=ExactStep::Base;
+  require(!steps.empty()&&steps.size()<=64&&!s.observer_&&!s.image_guard_&&
+          !s.calls&&s.active_.empty()&&!s.pending_&&s.belongs_to(module_,space_),"exact scope");
+  s.execution_.validate_entry();
+  require(sp==s.guest_.context.r1.u64,"entry SP snapshot");
+  s.entry_sp_=sp;
+  auto& plan=image_.plan();
+  require(plan.imports.empty()&&map_->roots.size()==1&&map_->roots[0]==plan.entry,"exact root");
+  std::vector<ExactStep> route(steps.begin(),steps.end());
+  uint32_t owner=plan.entry,next=owner,link=0;
+  bool called=false;
+  for(size_t i=0;i<route.size();++i){
+   const auto& e=route[i];
+   require(e.pc==next&&!(next&3)&&next<=UINT32_MAX-4&&next!=map_->control.exit,"exact successor");
+   for(size_t k=0;k<i;++k)require(route[k].pc!=next,"repeated exact site");
+   const Site* site=nullptr;
+   for(auto& a:map_->sites)if(a.pc==next){require(!site,"ambiguous site");site=&a;}
+   require(site&&site->owner==owner,"exact site owner");
+   const bool last=i+1==route.size();
+   next+=4;
+   if(site->kind==SiteKind::read||site->kind==SiteKind::write){
+    const auto w=site->width;
+    require(!last&&e.view&&(w==4||w==8)&&!site->target,"scalar site");
+    auto ea=s.resolve(e);
+    require(ea%w==0&&uint64_t(ea)+w<=0x100000000ull,"exact native range");
+    const auto mode=site->kind==SiteKind::read?Access::read:Access::write;
+    require((mode==Access::write||!e.value)&&(w==8||e.value<=UINT32_MAX),"scalar payload");
+    if(e.base==B::entry_sp)space_.validate_exact(*e.view,s.guest_.stack,ea,w,mode);
+    else{
+     bool found=false;
+     for(size_t j=0;j<plan.regions.size();++j){
+      auto h=image_.handles_[j];
+      if(plan.regions[j].rights==Rights::read_write&&ea>=h.address&&uint64_t(ea)+w<=uint64_t(h.address)+h.size){
+       space_.validate_exact(*e.view,h,ea,w,mode);found=true;break;
+      }
+     }
+     require(found,"exact image ownership");
+    }
+    continue;
+   }
+   require(!e.view&&e.base==B::none&&!e.offset&&!e.value&&!site->width,"control-only operand");
+   if(site->kind==SiteKind::direct){
+    require(!called&&!last&&site->target&&site->target!=owner,"direct helper");
+    called=true;link=next;next=owner=site->target;
+   }else if(site->kind==SiteKind::ret){
+    require(!site->target&&last==(!link),"terminal mismatch");
+    if(link){owner=plan.entry;next=link;link=0;}
+   }else require(!last&&site->kind==SiteKind::branch&&!site->target,"unsupported exact transfer");
+  }
+  lend(s);
+  s.route_=std::move(route);preflight.ok=true;
+ }
  void invoke(Scope&scope,uint32_t entry){
+  Scope::Attempt attempt(scope);
   require(image_.admitted()&&scope.belongs_to(module_,space_)&&entry==image_.plan().entry
           &&scope.plan_==&map_->control&&scope.functions_.data()==map_->functions.data(),"native entry admission");
   // Dispatch checks the selected guest and template again after the prologue observer.

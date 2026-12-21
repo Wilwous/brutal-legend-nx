@@ -422,3 +422,49 @@ allocations and leases per profile). No SDK ABI, migrated generated fixture,
 Switch run, private order or original execution result follows. The previous
 compatibility ELF belongs to the preceding revision. Require fresh CI results
 for both ELF targets. No NRO or admission change.
+
+## T371–T400 exact scalar admission
+
+**PARTIAL.** On the preceding revision an authored store at the admitted
+site wrote the adjacent word in the same RW loan. The optional
+`Binding::lend_exact` profile rejects that operation before writing.
+Legacy scopes still provide range admission only. No title is admitted.
+
+* The trusted host supplies an ordered list, independently captured views,
+  entry SP and expected store payloads. Binding copies the list and joins
+  each PC to exactly one site in the code-identity-checked map. The list
+  itself is trusted input, not derived or authenticated by the generated code.
+  No observer, imports, extra grants, arbitrary base, vector or indirect call.
+* One root, increasing sequential PCs, at most one direct helper and its
+  matched LR return, explicit root return. A zero-target branch marker denotes
+  only a sequential checkpoint. Conditional and nonsequential branches and
+  repeated sites are unsupported. A return here models an authored stop.
+  It does not establish a safe exit at an arbitrary title instruction.
+* Unsigned scalar BE32/BE64. Absolute image EA, validated r2 plus signed
+  16-bit displacement in RW image, or invariant entry SP plus signed 16-bit
+  displacement in the retained stack. Widen before checking. Reject native
+  wrap and misalignment even if a PPC low-word EA would wrap. No updated-SP
+  interpretation, alternate GPR, MMIO or reservation operation.
+* Compare exact allocation, offset, length, mode and mapping epoch. Consume
+  the same view under the existing Space lock with live permissions. A
+  pinned mapping resists decommit. Neither the stop poll nor checks on other
+  allocations are atomic with that lock. The context must remain exclusive.
+  The caller cannot treat a returned read value as an independent oracle.
+* Memory advances after completion, call at admitted dispatch and return
+  after LR validation. Failure latches the scope. Earlier effects remain.
+  Reject preflight fallback, including retries with the old API. This does
+  not revoke other host references or make a sequence transactional.
+
+| Obligation | Evidence and remaining limit |
+|---|---|
+| Exact EA and BE payload | VERIFIED for authored fixed and stack examples. Positive r2 and real title operands remain unverified. |
+| Identity, control flow and pre-effect checks | PARTIAL. The ordered hooks refuse skips, replay and wrong targets. Instrumentation completeness UNKNOWN. Correct hooks can surround an unreported host write. Equal numeric EAs cannot identify the source register. |
+| Six saves and two image writes | Static normal projection only. Bind each private PC, predecessor, access, SP version, saved GPR/LR payload, owner and fault edge. Neither 40 touched bytes nor the 492-byte envelope defines those operands. |
+| Entry context, stack and PCR/TLS | PARTIAL synthetic ownership, UNKNOWN live values. Check actual stack updates, register mutations and lifetime before using any normal-path reduction. |
+| Observer and exception boundary | BLOCKED. No complete first-reader, callback, diagnostic, fault or APC ordering. No assumption replay inferred from public data. |
+| Stop, publication and historical equivalence | BLOCKED for title. One matched helper in 19 normal sites and zero ordinary imports do not qualify the excluded initializer or rule out external side effects. |
+
+Next compare the private ordered effect ledger against independently reviewed
+generated-site coverage, including all changes of SP and the last edge before
+the excluded initializer. Do not generate or run title code. Missing mappings
+remain UNKNOWN. No new resource or SDK contract is inferred from this result.
