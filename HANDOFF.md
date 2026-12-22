@@ -1,5 +1,10 @@
 # Apple Silicon synthetic trace integrity
 
+**T521–T550 PARTIAL.** Archive index and per-chunk delivery tested on host.
+CI recovery candidate separates diagnostic stderr from structured stdout.
+Filesystem probe target and hardware pending; use the [switch-file-probe] marker
+(with compat-elf) for the separate T550 artifact. DFPF UNKNOWN; original execution NO-GO.
+
 **T491–T520 PARTIAL.** Explicit descriptor-backed verified ranges, bounded BIKi frame chunks; DFPF pairing unknown. See title compatibility critical path. Original execution NO-GO.
 
 **T461–T490 PARTIAL.** Verified-source range streaming and sticky failure. See title compatibility critical path. Archive pairing and private SP lowering remain unqualified. Original execution NO-GO.

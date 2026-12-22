@@ -560,3 +560,31 @@ ordinary 128 KiB fixture and a sparse file above 4 GiB, interleaved cursors,
 path replacement, cancellation, changed length and wrong digest. Target
 ROMFS file I/O and 64-bit seek support remain unverified at runtime.
 No original execution or admission gate change.
+
+## T521–T550 trusted archive descriptor boundary
+
+The platform-v2 failure at baseline 8725728 was a JSONDecodeError from
+components.py loading the resource suite stdout: a new file-backend diagnostic
+line preceded the JSON object. Preserve strict JSON parsing; diagnostics now
+go to stderr. No assertion or sanitizer is removed.
+
+ArchiveIndex holds an immutable caller-trusted source/entry/chunk descriptor
+set bound to one Stream. IDs and paths are unique, ranges are checked in
+64-bit arithmetic, entries in the same source cannot overlap, and chunks must
+provide exact consecutive coverage with nonzero trusted SHA-256 values.
+The Service checks the admitted handle and source extent. At most 16 source
+descriptors, 128 entries and 1024 chunks are accepted; each chunk is at most
+64 KiB, with 4096-byte Stream step budget. Begin-at selects the entire
+authenticated chunk enclosing a requested subrange and returns a slice.
+The caller must consume and release each chunk before continuing. Publication
+is per chunk, NOT atomic for an entire multi-chunk entry. A subsequent
+failure does not revoke earlier published allocations. No DFPF parsing,
+whole-file identity, codec processing or title evidence is inferred.
+
+The separate T550 synthetic-filesystem workflow is triggered with the
+[switch-file-probe] commit marker; it packages independently authored ROMFS
+fixtures and tests file reads, independent cursors, verification, rejection,
+cancellation and opaque BIKi prefix/frame bytes. SD is NOT TESTED: Service
+continues to permit only the packaged ROMFS root on target. Target compile
+and link are pending CI; runtime is pending a full screen photograph and
+normal PLUS exit. No prior probe is rebuilt by the new marker.

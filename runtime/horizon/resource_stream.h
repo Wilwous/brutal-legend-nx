@@ -8,7 +8,9 @@ namespace brutal::horizon::resources {
 // snapshots or explicitly admitted file ranges. One serialized application owner;
 // Service and Space must outlive this stream. No output token is exposed before
 // its complete size and SHA256 identity are verified. There is no duplicate cache.
+class ArchiveIndex;
 class Stream {
+  friend class ArchiveIndex;
  public:
   static constexpr uint32_t max_jobs=8,max_step=Service::max_read;
   struct Token {uint64_t owner{};uint32_t slot{},generation{};};
@@ -76,6 +78,12 @@ class Stream {
   // SHA; explicit file ranges use a held descriptor and do not claim parent SHA.
   Token begin_range(Expected expected,SourceRange range){return begin_impl(std::move(expected),range);}
  private:
+  void validate_file_source(const std::string& path,uint64_t extent){
+    require(alive_,Fault::stale,"resource stream closed");
+    auto h=service_.open(path);
+    try{service_.select_range(h,0,1,extent,{},true);}catch(...){service_.close(h);throw;}
+    service_.close(h);
+  }
   Token begin_impl(Expected expected,std::optional<SourceRange> range){
     require(alive_,Fault::stale,"resource stream closed");
     require(expected.size&&expected.size<=Service::max_file,Fault::bounds,"stream resource extent");

@@ -267,3 +267,22 @@ jobs:
                 sha256sum "$elf"
               done
             '
+
+
+  synthetic-filesystem:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/research/switch-horizon-feasibility' && contains(github.event.head_commit.message, '[switch-file-probe]')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash tests/filesystem-probe/ci.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: synthetic-t550
+          path: ${{ runner.temp }}/artifact
+          retention-days: 7
+          if-no-files-found: error

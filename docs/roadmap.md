@@ -524,3 +524,5 @@ Only after binary/runtime prerequisites are reviewed, choose one private observa
 ## R5 — broader port decision and distribution (not started)
 
 Decide scope from validated shader/runtime behavior and measured physical-memory/stock-clock costs. Select reproducible host/target dependency versions and license closure before release planning. No estimate of FPS, completion date or playable compatibility is justified yet. No GitHub Release or automated binary pipeline is created.
+
+T521–T550: host archive index and verified chunk delivery; qualify the separate T550 ROMFS filesystem probe on hardware, then establish independently sourced archive metadata/payload pairing. DFPF remains UNKNOWN and title execution NO-GO.

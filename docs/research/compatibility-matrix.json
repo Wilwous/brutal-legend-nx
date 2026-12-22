@@ -892,5 +892,6 @@
   "t401_t430": {"exact_space": "PARTIAL", "lowering": "UNKNOWN", "entry": "BLOCKED"},
   "t431_t460": {"versioned_sp": "PARTIAL", "header_slice": "VERIFIED_HOST", "entry": "BLOCKED"},
   "t461_t490": {"verified_snapshot_ranges": "VERIFIED_HOST", "failed_stream_resume": "REFUSED_HOST", "dfpf_index": "UNKNOWN", "large_file_io": "UNKNOWN", "private_sp_binding": "BLOCKED", "entry": "BLOCKED"},
-  "t491_t520": {"file_range_io": "VERIFIED_HOST", "biki_chunk": "VERIFIED_HOST", "dfpf_index": "UNKNOWN", "target_file_io": "UNKNOWN", "entry": "BLOCKED"}
+  "t491_t520": {"file_range_io": "VERIFIED_HOST", "biki_chunk": "VERIFIED_HOST", "dfpf_index": "UNKNOWN", "target_file_io": "UNKNOWN", "entry": "BLOCKED"},
+  "t521_t550": {"archive_index": "VERIFIED_HOST", "chunk_delivery": "VERIFIED_HOST", "dfpf_index": "UNKNOWN", "target_compile": "PENDING", "target_link": "PENDING", "hardware": "PENDING", "entry": "BLOCKED"}
 }

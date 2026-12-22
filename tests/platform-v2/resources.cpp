@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Wilwous
-#include "runtime/horizon/resource_stream.h"
+#include "runtime/horizon/archive_index.h"
 #include "runtime/horizon/ansi.h"
 #include "runtime/horizon/bink_stream.h"
 #include "tests/bink-metadata/fixture.h"
@@ -264,6 +264,61 @@ int main(){try{
     memory.release(h);
   }
   st=disk.file_stats();check(st.reads==4&&st.bytes==8202);
+  // Independently computed receipts for a 96 KiB entry starting at byte 123.
+  using Index=r::ArchiveIndex;
+  std::vector<Index::Source> sources{{1,"demo:/ordinary.bin",ordinary.size()}};
+  Index::Entry indexed{9,1,123,98304,{}};
+  indexed.chunks.push_back({0,32768,unhex("50b373c332bf7b4dd488b45bbe9ecf5f480eadae77524c16fdd330f31765a4f3")});
+  indexed.chunks.push_back({32768,32768,unhex("52d6b2ba0ad63c8a718014fb493b124f71f197a8dcd102d7d71af335d77633e5")});
+  indexed.chunks.push_back({65536,32768,unhex("cbe90eadc9a5928fde569cbec9921af4435c4627405ce770bf9cfda06a681dbe")});
+  Index archive(stream,sources,{indexed});
+  check(archive.size(9)==98304);
+  auto reject=[&](Index::Entry bad,Fault fault){no([&]{Index invalid(stream,sources,{bad});},fault);};
+  auto bad=indexed;bad.chunks.pop_back();reject(bad,Fault::bounds);
+  bad=indexed;std::swap(bad.chunks[0],bad.chunks[1]);reject(bad,Fault::bounds);
+  bad=indexed;bad.chunks[1]=bad.chunks[0];reject(bad,Fault::bounds);
+  bad=indexed;bad.chunks[0].sha256={};reject(bad,Fault::argument);
+  bad=indexed;bad.offset=UINT64_MAX;reject(bad,Fault::bounds);
+  bad=indexed;bad.source=2;reject(bad,Fault::argument);
+  bad=indexed;bad.id=10;
+  no([&]{Index invalid(stream,sources,{indexed,bad});},Fault::argument);
+  no([&]{Index invalid(stream,sources,{indexed,indexed});},Fault::argument);
+  auto wrong_source=sources;wrong_source[0].extent++;
+  no([&]{Index invalid(stream,wrong_source,{indexed});},Fault::argument);
+  no([&]{archive.begin_at(9,98303,2);},Fault::bounds);
+  no([&]{archive.begin_at(9,UINT64_MAX,1);},Fault::bounds);
+  uint64_t cursor=1;
+  while(cursor<archive.size(9)){
+    auto read=archive.begin_at(9,cursor,archive.size(9)-cursor);
+    no([&]{stream.take(read.token);},Fault::uncommitted);
+    while(!stream.step(read.token).ready){}
+    auto allocation=stream.take(read.token);
+    auto bytes=memory.read(allocation.address+read.skip,read.count);
+    check(std::equal(bytes.begin(),bytes.end(),std::as_bytes(std::span(ordinary)).begin()+123+cursor));
+    compared+=read.count;cursor+=read.count;memory.release(allocation);
+  }
+  auto substituted=sources;substituted[0].path="demo:/large.bik";
+  Index substitute(stream,substituted,{indexed});
+  auto replaced=substitute.begin_at(9,0,1);
+  no([&]{while(!stream.step(replaced.token).ready){};},Fault::argument);
+  zero(stream,memory,disk);
+  auto cancelled=archive.begin_at(9,0,1);stream.step(cancelled.token,1);
+  stream.cancel(cancelled.token);zero(stream,memory,disk);
+  // Same-size change in a later chunk: the first chunk remains a valid
+  // publication, but the changed chunk cannot be published.
+  auto first=archive.begin_at(9,0,1);while(!stream.step(first.token).ready){}
+  auto retained=stream.take(first.token);
+  {std::fstream f(temp.path/"ordinary.bin",std::ios::binary|std::ios::in|std::ios::out);
+   f.seekp(123+32768);f.put(char(ordinary[123+32768]^1));check(bool(f));}
+  auto later=archive.begin_at(9,32768,1);
+  no([&]{while(!stream.step(later.token).ready){};},Fault::argument);
+  no([&]{stream.take(later.token);},Fault::stale);
+  check(memory.load<uint8_t>(retained.address)==ordinary[123]);memory.release(retained);
+  zero(stream,memory,disk);
+  fs::resize_file(temp.path/"ordinary.bin",131071);
+  auto truncated=archive.begin_at(9,0,1);
+  no([&]{stream.step(truncated.token);},Fault::argument);zero(stream,memory,disk);
+  st=disk.file_stats();const auto archive_reads=st.reads-4,archive_bytes=st.bytes-8202;
   // A reordered path cannot replace a descriptor already held by Service.
   fs::rename(temp.path/"sparse.bin",temp.path/"retained.bin");
   put(temp.path/"sparse.bin",small);
@@ -299,9 +354,9 @@ int main(){try{
   h=stream.take(token);check(memory.load<uint32_t>(h.address)==0);memory.release(h);
   zero(stream,memory,disk);
   st=disk.file_stats();
-  check(st.reads==12&&st.bytes==8301&&st.open_files==3);
+  check(st.reads==12+archive_reads&&st.bytes==8301+archive_bytes&&st.open_files==3);
   disk.shutdown();check(disk.file_stats().open_files==0);
-  std::cout<<"file-backend extent="<<physical<<" offset="<<high
+  std::cerr<<"file-backend extent="<<physical<<" offset="<<high
       <<" reads="<<st.reads<<" bytes="<<st.bytes<<" buffer="<<r::Service::max_read
       <<" peak_open_files="<<st.open_files<<" open_files=0"
       <<" sparse_allocated_bytes="<<sparse_bytes
