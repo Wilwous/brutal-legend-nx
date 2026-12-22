@@ -15,11 +15,15 @@ class Field {
 };
 inline Field lookup(std::shared_ptr<Metadata::Reader> module,uint32_t header,uint32_t key){
  require(bool(module)&&header==module->header_address(),Fault::ownership,"header/module pointer mismatch");
- require(key==0x20401,Fault::unsupported,"unsupported native field selector");auto b=module->header_bytes(0,module->header_size());
- auto n=[&](size_t o){return be32(std::span(b).subspan(o,4));};
- require(b.size()>=24&&n(0)==0x58455832&&n(8)==b.size(),Fault::bounds,"invalid header backing");
- require(n(20)<=(b.size()-24)/8,Fault::bounds,"invalid optional catalog");uint32_t offset=0;
- for(uint32_t i=0;i<n(20);++i)if(n(24+8*i)==key){require(!offset,Fault::argument,"duplicate selected field");offset=28+8*i;}
+ require(key==0x20401,Fault::unsupported,"unsupported native field selector");auto prefix=module->header_bytes(0,24);
+ auto n=[](const auto& b,size_t o){return be32(std::span(b).subspan(o,4));};
+ require(n(prefix,0)==0x58455832&&n(prefix,8)==module->header_size(),Fault::bounds,"invalid header backing");
+ auto count=n(prefix,20);
+ require(count<=(module->header_size()-24)/8,Fault::bounds,"invalid optional catalog");uint32_t offset=0;
+ if(count){
+  auto catalog=module->header_bytes(24,uint64_t(count)*8);
+  for(uint32_t i=0;i<count;++i)if(n(catalog,8*i)==key){require(!offset,Fault::argument,"duplicate selected field");offset=28+8*i;}
+ }
  if(!offset)return Field(std::move(module),0,0);
  require(uint64_t(header)+offset+4<=0x100000000ull,Fault::bounds,"field ptr32 overflow");return Field(std::move(module),offset,header+offset);
 }

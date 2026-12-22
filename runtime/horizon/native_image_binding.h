@@ -118,7 +118,8 @@ class Binding {
           !s.calls&&s.active_.empty()&&!s.pending_&&s.belongs_to(module_,space_),"exact scope");
   s.execution_.validate_entry();
   require(sp==s.guest_.context.r1.u64,"entry SP snapshot");
-  s.entry_sp_=sp;
+  s.entry_sp_=s.expected_sp_=sp;
+  uint32_t version_sp=sp;
   auto& plan=image_.plan();
   require(plan.imports.empty()&&map_->roots.size()==1&&map_->roots[0]==plan.entry,"exact root");
   std::vector<ExactStep> route(steps.begin(),steps.end());
@@ -136,11 +137,11 @@ class Binding {
    if(site->kind==SiteKind::read||site->kind==SiteKind::write){
     const auto w=site->width;
     require(!last&&e.view&&(w==4||w==8)&&!site->target,"scalar site");
-    auto ea=s.resolve(e);
+    auto ea=s.resolve(e,version_sp);
     require(ea%w==0&&uint64_t(ea)+w<=0x100000000ull,"exact native range");
     const auto mode=site->kind==SiteKind::read?Access::read:Access::write;
     require((mode==Access::write||!e.value)&&(w==8||e.value<=UINT32_MAX),"scalar payload");
-    if(e.base==B::entry_sp)space_.validate_exact(*e.view,s.guest_.stack,ea,w,mode);
+    if(e.base==B::entry_sp||e.base==B::current_sp)space_.validate_exact(*e.view,s.guest_.stack,ea,w,mode);
     else{
      bool found=false;
      for(size_t j=0;j<plan.regions.size();++j){
@@ -151,9 +152,13 @@ class Binding {
      }
      require(found,"exact image ownership");
     }
+    if(e.update_sp){
+     require(mode==Access::write&&e.base==B::current_sp&&e.offset&&!(ea&15),"SP update store");
+     s.execution_.validate_stack_transition(ea);version_sp=ea;
+    }
     continue;
    }
-   require(!e.view&&e.base==B::none&&!e.offset&&!e.value&&!site->width,"control-only operand");
+   require(!e.update_sp&&!e.view&&e.base==B::none&&!e.offset&&!e.value&&!site->width,"control-only operand");
    if(site->kind==SiteKind::direct){
     require(!called&&!last&&site->target&&site->target!=owner,"direct helper");
     called=true;link=next;next=owner=site->target;

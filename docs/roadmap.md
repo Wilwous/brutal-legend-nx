@@ -1,5 +1,7 @@
 # Research roadmap — title readiness evidence
 
+**T431–T460 PARTIAL.** Versioned SP store and bounded header reads. See title compatibility critical path. Original execution NO-GO.
+
 **T401–T430 PARTIAL.** Exact Space byte gate. See the title compatibility critical path. Verify lowering and SP transitions before admission. Original execution NO-GO.
 
 **T371–T400 PARTIAL.** [Exact scalar admission](research/title-compatibility-critical-path.md#t371t400-exact-scalar-admission)

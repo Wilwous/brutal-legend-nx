@@ -111,7 +111,7 @@ class Buffer {
    require(bool(state_),Fault::stale,"moved header reader");std::lock_guard lock(state_->mutex);
    require(state_->published&&!state_->released&&state_->readers,Fault::stale,"closed header reader");
    require(length&&offset<=state_->source.length&&length<=state_->source.length-offset,Fault::bounds,"header read bounds");
-   auto all=state_->space.read(*state_->view);return {all.begin()+size_t(offset),all.begin()+size_t(offset+length)};
+   return state_->space.read_slice(*state_->view,uint32_t(offset),uint32_t(length));
   }
  };
  Reader acquire(ModuleLife&m,Ref r){

@@ -115,7 +115,7 @@ class GuestThread {
       if(delta>=0){auto n=uint64_t(delta);if(n>0x100000000ull-base)throw Error(Fault::bounds,"stack positive offset overflow");return base+n;}
       auto n=uint64_t(-(delta+1))+1;if(n>base)throw Error(Fault::bounds,"stack negative offset overflow");return base-n;
     }
-    void validate_locked(){
+    void validate_locked(std::optional<uint32_t> candidate={}){
       auto&t=thread_;t.slots_.validate(t.slot_);
       if(t.closed_||contract_.thread!=t.identity||contract_.module_instance!=t.module_.instance||t.allocations_.size()!=3)
         throw Error(Fault::ownership,"stack thread/module/lifetime identity");
@@ -124,7 +124,7 @@ class GuestThread {
       // Recommit can preserve a handle but erase its initialized contents.
       t.space_.validate_readable(t.initialized_pcr_.value());
       t.space_.validate_readable(t.initialized_tls_.value());
-      const auto h=t.allocations_[0];const uint64_t high=uint64_t(h.address)+h.size,sp=t.context.r1.u64;
+      const auto h=t.allocations_[0];const uint64_t high=uint64_t(h.address)+h.size,sp=candidate?uint64_t(*candidate):t.context.r1.u64;
       if(!h.owner||!h.id||h.size<192||high>0x100000000ull||sp>UINT32_MAX||sp<uint64_t(h.address)+64||sp>high-128||(sp&15)||
          t.context.r13.u64!=t.pcr.address||t.context.r2.u64!=0x82020000||t.context.msr!=PPCContext{}.msr||
          t.space_.scalar<uint64_t>(t.pcr.address+0x30,true)!=t.pcr.address||t.space_.scalar<uint32_t>(t.pcr.address,true)!=t.tls.address)
@@ -149,6 +149,11 @@ class GuestThread {
     void validate_entry(){ModuleLife::Lease entry(thread_.module_);std::lock_guard lock(thread_.mutex_);validate_locked();}
     // An already admitted operation retains this Execution's module lease.
     // Closing blocks new admission, but cannot invalidate the accepted operation.
+    void validate_stack_transition(uint32_t sp){
+      std::lock_guard lock(thread_.mutex_);
+      if(contract_.relative)throw Error(Fault::unsupported,"versioned SP requires whole-stack contract");
+      validate_locked(sp);
+    }
     void validate_inflight(){std::lock_guard lock(thread_.mutex_);validate_locked();}
     std::pair<uint32_t,uint32_t> required_window()const{return window_;}
     Execution(const Execution&)=delete;

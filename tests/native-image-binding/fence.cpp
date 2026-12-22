@@ -23,6 +23,30 @@ Case scenario;
 constexpr uint32_t dest=root+4096+64;
 h::Space* memory{};
 h::Space::Handle data_handle{};
+unsigned sp_case{};
+void sp_helper(PPCContext& ctx,uint8_t*){
+  if(sp_case==7)ctx.lr+=4;
+  h::Scope::current(ctx).point(helper);
+}
+void sp_entry(PPCContext& ctx,uint8_t*){
+  using S=h::Scope;
+  auto& s=S::current(ctx);
+  uint32_t old=uint32_t(ctx.r1.u64);
+  s.point(root);S::store<uint64_t>(ctx,old-8,0x0102030405060708ull);
+  s.point(root+4);
+  if(sp_case==1)ctx.r1.u64=old-32;
+  if(sp_case==2)S::store<uint64_t>(ctx,old-32,old);
+  if(sp_case==3)pending_stop->request();
+  S::store_update_sp<uint64_t>(ctx,old-32,sp_case==4?old+16:old);
+  if(sp_case==5)ctx.r1.u64=old;
+  if(sp_case==6)S::store_update_sp<uint64_t>(ctx,old-32,old);
+  s.point(root+8);ctx.lr=root+12;S::direct(&sp_helper,ctx,nullptr);
+  ctx.lr=exit_pc;s.point(root+12);
+  S::store<uint32_t>(ctx,sp_case==8?old-16:uint32_t(ctx.r1.u64)-16,0xabcdef01);
+  s.point(root+16);
+  check(S::load<uint64_t>(ctx,uint32_t(ctx.r1.u64))==old,"backchain");
+  s.point(root+20);
+}
 void exact_helper(PPCContext& ctx,uint8_t*){
   auto& s=h::Scope::current(ctx);
   if(scenario==Case::bad_return)ctx.lr+=4;
@@ -248,6 +272,47 @@ int main(){
         pending_stop=nullptr;
       }
       std::puts("exact cases=28");
+    }
+    {
+      using E=h::ExactStep;using B=E::Base;using K=h::SiteKind;
+      h::Function fx[]={{root,sp_entry,"sp_entry",true},{helper,sp_helper,"sp_helper",true}};
+      n::Boundary ranges[]={{root,24},{helper,4}};
+      h::Site seq[]={{root,root,K::write,8,0},{root+4,root,K::write,8,0},
+        {root+8,root,K::direct,0,helper},{helper,helper,K::ret,0,0},
+        {root+12,root,K::write,4,0},{root+16,root,K::read,8,0},{root+20,root,K::ret,0,0}};
+      h::ControlPlan route{seq,roots,exit_pc};auto code=id;
+      code.contracts=n::contract_identity(ranges,route);
+      n::Binding exact(image,space,module,code,code,fx,ranges,route,fx,n::ImportPolicy::no_function_imports);
+      uint32_t sp=uint32_t(guest.context.r1.u64);
+      for(sp_case=0;sp_case<10;++sp_case){
+        guest.context.r1.u64=sp;guest.context.lr=exit_pc;
+        space.write(sp-64,std::array<std::byte,64>{});
+        brutal::synthetic::CooperativeStop stop;pending_stop=&stop;
+        h::Scope scope(guest,fx,7,&stop,{},&route);
+        E steps[]={{root,B::entry_sp,-8,space.view(sp-8,8,h::Access::write),0x0102030405060708ull},
+          {root+4,B::current_sp,-32,space.view(sp-32,8,h::Access::write),sp,true},
+          {root+8},{helper},{root+12,B::current_sp,-16,space.view(sp-48,4,h::Access::write),0xabcdef01},
+          {root+16,B::current_sp,0,space.view(sp-32,8,h::Access::read)},{root+20}};
+        if(sp_case==9)steps[1].offset=16; // retained view does not match planned EA
+        bool rejected=false,stopped=false,bound=false;
+        try{exact.lend_exact(scope,sp,steps);bound=true;exact.invoke(scope,root);}
+        catch(const h::Error&){rejected=true;}
+        catch(const h::Scope::Stopped& e){stopped=e.owner==&scope;}
+        bool ok=sp_case==0,first=sp_case!=9,updated=ok||(sp_case>=5&&sp_case<=8);
+        check(bound==first&&rejected==(!ok&&sp_case!=3)&&stopped==(sp_case==3),"SP outcome");
+        check(scope.route_complete()==ok,"SP complete");
+        check(scope.writes==unsigned(first)+unsigned(updated)+unsigned(ok),"SP writes");
+        check(space.load<uint64_t>(sp-8)==(first?0x0102030405060708ull:0),"pre-update bytes");
+        check(space.load<uint64_t>(sp-32)==(updated?sp:0),"update backchain bytes");
+        check(space.load<uint32_t>(sp-48)==(ok?0xabcdef01:0),"post-update bytes");
+        check(space.load<uint32_t>(sp-16)==0,"old SP destination unchanged");
+        if(sp_case!=1&&sp_case!=5)check(guest.context.r1.u64==(updated?sp-32:sp),"SP mutation");
+        auto cursor=scope.completed_steps();
+        check(refuses([&]{scope.invoke(root);})&&cursor==scope.completed_steps(),"SP terminal or refusal sticky");
+      }
+      pending_stop=nullptr;
+      guest.context.r1.u64=sp;guest.context.lr=exit_pc;
+      std::puts("SP cases=10");
     }
     space.release(extra);
   }

@@ -175,7 +175,7 @@ class Space {
   // A copied capability with a mapping epoch, never a host pointer. Permissions
   // are rechecked on every use; decommit/recommit permanently invalidates it.
   class View {friend class Space;Handle handle;foundation::View backing;View(Handle h,foundation::View v):handle(h),backing(v){}
-   public: View(const View&)=default;};
+   public: View(const View&)=default;View& operator=(const View&)=default;};
   View view(uint32_t address,uint32_t size,Access access){
     std::lock_guard lock(mutex_);auto&r=range(address,size);diagnostic::AllocationBinding allocation(owner_,r.h.id);
     return {r.h,memory_.translate(r.backing.guest+(address-r.h.address),size,access)};
@@ -211,6 +211,14 @@ class Space {
     memory_.validate(v.backing,Access::read);
   }
   std::vector<std::byte> read(const View& v){return checked_read(v,false);}
+  // Preserve the original mapping epoch and access mode when slicing a view.
+  std::vector<std::byte> read_slice(const View& v,uint32_t offset,uint32_t size){
+    if(!size||offset>v.backing.length||size>v.backing.length-offset)
+      throw Error(Fault::bounds,"view slice bounds");
+    auto slice=v;
+    slice.backing.offset+=offset;slice.backing.length=size;
+    return checked_read(slice,false);
+  }
  private:
   std::vector<std::byte> checked_read(const View& v,bool trusted){
     std::lock_guard lock(mutex_);gate(trusted);auto&r=owned(v.handle);diagnostic::AllocationBinding allocation(owner_,r.h.id);

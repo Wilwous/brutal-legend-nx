@@ -489,3 +489,24 @@ remain UNKNOWN. No new resource or SDK contract is inferred from this result.
   final ARM64 loads, stores, aliases, calls and inlining. Check the excluded
   successor independently. Entry values, exceptional observers, publication
   and historical equivalence remain unresolved. No title authority.
+
+## T431–T460 stack updates and bounded header reads
+
+The authored exact profile separates entry SP from expected current SP.
+An explicit update-store step computes EA from the prior expected SP;
+the runtime checks ownership, alignment, permissions, bounds and payload,
+writes BE bytes through the retained view, then assigns r1 and advances.
+Preflight simulates the sequence without writing guest data. Relative
+stack contracts, wrapping, non-store updates and unreviewed lowering are
+outside this profile. Entry-relative operands stay entry-relative.
+A refusal preserves prior completed effects; it is not rollback.
+SP is checked at hooks; arbitrary native register mutations remain outside
+the proof. The private report identifies one transition but the exact
+opcode and operands were unavailable in this environment.
+
+The selected module/header lookup reads only a fixed prefix and optional
+catalog, then the requested word through an epoch-preserving slice.
+No new header selectors or game resource formats are admitted.
+
+Linux authored controls passed; real SDK and compatibility ELF pending.
+No generated title code, runtime title execution or gate change.

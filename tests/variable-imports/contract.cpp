@@ -18,6 +18,11 @@ int main(){try{nm::VariableKey key{"xboxkrnl.exe",0x193,nm::ImportKind::variable
   no([&]{nm::Binding wrong(registry,s,other,key,pref,0x43000000);});auto wrong=pref;++wrong.object;no([&]{nm::Binding stale(registry,s,m,key,wrong,0x43000000);});auto fk=key;fk.kind=nm::ImportKind::function;no([&]{nm::Binding function(registry,s,m,fk,pref,0x43000000);});auto unknown=key;++unknown.ordinal;no([&]{nm::Provider unsupported(s,m,meta,graph,unknown,0x42001000);});
   nm::Binding binding(registry,s,m,key,pref,0x43000000);auto ref=binding.reference();auto handles=std::vector<Space::Handle>{};
   {auto reader=binding.acquire(m,ref);handles=reader.registrations();check(handles.size()==4);check(s.load<uint32_t>(0x43000000)==0x42000000);check(s.load<uint32_t>(reader.cell_address())==0x41000000);check(s.load<uint32_t>(reader.module_base()+0x58)==0x40000000);
+   auto hv=s.view(0x40000000,uint32_t(b.size()),Access::read);
+   check(s.read_slice(hv,0,4)==s.read(0x40000000,4));
+   no([&]{s.read_slice(hv,0,0);});
+   no([&]{s.read_slice(hv,uint32_t(b.size()),1);});
+   no([&]{s.read_slice(hv,UINT32_MAX,4);});
    auto raw=s.read(0x43000000,4);for(unsigned i=0;i<4;++i){check(raw[i]==nm::word(0x42000000)[i]);++bytes;}
    no([&]{reader.field(0,0x20401);});no([&]{reader.field(reader.header_address(),0x20400);});
    if(variant==3)no([&]{reader.field(reader.header_address(),0x20401);});else{auto field=reader.field(reader.header_address(),0x20401);if(variant==1){check(field.address()==0);no([&]{field.value();});}else{check(field.address()==0x4000001c);check(field.value()==(variant==2?0u:21u));}}

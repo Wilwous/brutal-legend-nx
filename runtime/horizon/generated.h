@@ -17,9 +17,9 @@ struct ControlPlan {std::span<const Site> sites;std::span<const uint32_t> roots;
 namespace native_image {class Binding;}
 // Trusted host operands in execution order. No raw guest-provided base.
 struct ExactStep {
-  enum class Base {none,fixed,entry_sp,r2};
+  enum class Base {none,fixed,entry_sp,r2,current_sp};
   uint32_t pc;Base base{Base::none};int64_t offset{};
-  std::optional<Space::View> view{};uint64_t value{};
+  std::optional<Space::View> view{};uint64_t value{};bool update_sp{};
 };
 class Scope {
   friend class native_image::Binding;
@@ -36,7 +36,7 @@ class Scope {
   uint32_t host_csr_{PPCFPSCRRegister::Platform::getcsr()};
   std::vector<ExactStep> route_;
   size_t cursor_{};bool aborted_{},finished_{};
-  uint32_t entry_sp_{};
+  uint32_t entry_sp_{},expected_sp_{};
   bool exact()const{return !route_.empty();}
   static void demand(bool ok){if(!ok)throw Error(Fault::unsupported,"exact route mismatch");}
   struct Attempt {
@@ -47,20 +47,20 @@ class Scope {
     }
     ~Attempt(){if(s.exact()&&std::uncaught_exceptions()>depth)s.aborted_=true;}
   };
-  uint32_t resolve(const ExactStep& e)const{
+  uint32_t resolve(const ExactStep& e,uint32_t sp)const{
     using B=ExactStep::Base;
     if(e.base==B::fixed){demand(e.offset>=0&&e.offset<=UINT32_MAX);return uint32_t(e.offset);}
-    demand((e.base==B::entry_sp||e.base==B::r2)&&e.offset>=INT16_MIN&&e.offset<=INT16_MAX);
+    demand((e.base==B::entry_sp||e.base==B::current_sp||e.base==B::r2)&&e.offset>=INT16_MIN&&e.offset<=INT16_MAX);
     // PPC low-word wrapping isn't admitted by this native profile.
-    int64_t ea=int64_t(e.base==B::entry_sp?entry_sp_:guest_.context.r2.u64)+e.offset;
+    int64_t ea=int64_t(e.base==B::entry_sp?entry_sp_:e.base==B::current_sp?sp:guest_.context.r2.u64)+e.offset;
     demand(ea>=0&&ea<=UINT32_MAX);return uint32_t(ea);
   }
   void verify_live(){
     execution_.validate_inflight();
-    demand(guest_.context.r1.u64==entry_sp_);
+    demand(guest_.context.r1.u64==expected_sp_);
     image_guard_(0);
   }
-  void memory_site(Access access,uint32_t width,uint32_t address,uint64_t value=0){
+  void memory_site(Access access,uint32_t width,uint32_t address,uint64_t value=0,bool update=false){
     if(!plan_)return;
     const Site* site=std::exchange(pending_,nullptr);
     if(!site||site->width!=width||site->kind!=(access==Access::read?SiteKind::read:SiteKind::write))
@@ -69,7 +69,7 @@ class Scope {
       verify_live();
       demand(cursor_<route_.size());
       auto& e=route_[cursor_];
-      demand(e.pc==site->pc&&resolve(e)==address&&e.view&&(access==Access::read||value==e.value));
+      demand(e.update_sp==update&&e.pc==site->pc&&resolve(e,expected_sp_)==address&&e.view&&(access==Access::read||value==e.value));
     }
     checkpoint(site->pc);
   }
@@ -206,16 +206,29 @@ class Scope {
     ++s.reads;return v;
   }
   template<class T>static void store(PPCContext& context,uint32_t address,T value){
+    store_impl(context,address,value,false);
+  }
+  template<class T>static void store_update_sp(PPCContext& context,uint32_t address,T value){
+    store_impl(context,address,value,true);
+  }
+ private:
+  template<class T>static void store_impl(PPCContext& context,uint32_t address,T value,bool update){
+
     auto&s=current(context);Attempt attempt(s);
-    s.memory_site(Access::write,sizeof(T),address,uint64_t(value));s.permitted(address,sizeof(T));
+    demand(!update||s.exact());
+    s.memory_site(Access::write,sizeof(T),address,uint64_t(value),update);s.permitted(address,sizeof(T));
     if(s.exact()){
       demand(std::unsigned_integral<T> && !std::same_as<T,bool>);
       std::array<std::byte,sizeof(T)> bytes{};
       for(auto i=bytes.size();i;i--){bytes[i-1]=std::byte(value&255);value=T(value>>8);}
-      s.guest_.space().checked_write(*s.route_[s.cursor_].view,bytes,true);++s.cursor_;
+      if(update)s.execution_.validate_stack_transition(address);
+      s.guest_.space().checked_write(*s.route_[s.cursor_].view,bytes,true);
+      if(update){context.r1.u64=address;s.expected_sp_=address;}
+      ++s.cursor_;
     }else s.guest_.space().store<T>(address,value);
     ++s.writes;
   }
+ public:
   static void load_vector(PPCContext& context,PPCVRegister& value,uint32_t address){
     auto&s=current(context);Attempt attempt(s);s.memory_site(Access::read,16,address);s.permitted(address,16);
     if(address&15)throw Error(Fault::argument,"vector adapter requires rounded block address");
