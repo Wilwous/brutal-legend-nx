@@ -13,6 +13,7 @@ class Stream {
   static constexpr uint32_t max_jobs=8,max_step=Service::max_read;
   struct Token {uint64_t owner{};uint32_t slot{},generation{};};
   struct Expected {std::string path;uint32_t size{};Digest sha256{};};
+  struct SourceRange {uint64_t offset{},physical_extent{};Digest source_sha256{};};
   struct Progress {uint32_t transferred{},total{};bool ready{};uint32_t verified{};};
  private:
   // Fixed-storage SHA256 state permits verification to consume the same byte
@@ -39,7 +40,7 @@ class Stream {
   };
   struct Job {
     Expected expected;Service::Handle source{};Space::Handle output{};
-    std::optional<Space::Lease> pin;Hash hash;uint32_t loaded{},verified{},charge{};bool source_open{},ready{};
+    std::optional<Space::Lease> pin;Hash hash;uint32_t loaded{},verified{},charge{};bool source_open{},ready{},failed{};
     explicit Job(Expected e):expected(std::move(e)){}
   };
   struct Slot {uint32_t generation{1};std::unique_ptr<Job> job;};
@@ -70,7 +71,11 @@ class Stream {
   }
   Stream(const Stream&)=delete;Stream&operator=(const Stream&)=delete;
   ~Stream(){try{shutdown();}catch(...){std::terminate();}}
-  Token begin(Expected expected){
+  Token begin(Expected expected){return begin_impl(std::move(expected),std::nullopt);}
+  // The range SHA identifies the output, the source SHA identifies its parent.
+  Token begin_range(Expected expected,SourceRange range){return begin_impl(std::move(expected),range);}
+ private:
+  Token begin_impl(Expected expected,std::optional<SourceRange> range){
     require(alive_,Fault::stale,"resource stream closed");
     require(expected.size&&expected.size<=Service::max_file,Fault::bounds,"stream resource extent");
     require(expected.sha256!=Digest{},Fault::argument,"stream requires immutable content identity");
@@ -81,16 +86,19 @@ class Stream {
     auto job=std::make_unique<Job>(std::move(expected));job->charge=charge;
     job->source=service_.open(job->expected.path);job->source_open=true;
     try{
-      require(service_.size(job->source)==job->expected.size,Fault::argument,"stream expected source size");
+      if(range)service_.select_range(job->source,range->offset,job->expected.size,range->physical_extent,range->source_sha256);
+      else require(service_.size(job->source)==job->expected.size,Fault::argument,"stream expected source size");
       job->output=space_.allocate(job->expected.size);
       try{job->pin.emplace(space_,job->output);}catch(...){space_.release(job->output);throw;}
     }catch(...){close_source(*job);throw;}
     auto&s=slots_[index];bytes_+=job->expected.size;reserved_+=charge;s.job=std::move(job);return {owner_,index,s.generation};
   }
+ public:
   Progress progress(Token token){auto&j=*owned(token).job;return {j.loaded,j.expected.size,j.ready,j.verified};}
   Progress step(Token token,uint32_t budget=max_step){
     auto&s=owned(token);auto&j=*s.job;
     require(budget&&budget<=max_step,Fault::bounds,"stream step byte budget");
+    require(!j.failed,Fault::stale,"stream job failed; cancel required");
     if(j.ready)return {j.loaded,j.expected.size,true,j.verified};
     try{
       if(j.loaded<j.expected.size){
@@ -107,10 +115,14 @@ class Stream {
         }
       }
       return {j.loaded,j.expected.size,j.ready,j.verified};
-    }catch(...){rollback(s);throw;}
+    }catch(...){
+      // Rollback can itself refuse while an external lease is held. Never
+      // resume a partially failed transfer or a finalized hash in that case.
+      j.failed=true;close_source(j);rollback(s);throw;
+    }
   }
   Space::Handle take(Token token,Permission permission=Permission::read){
-    auto&s=owned(token);auto&j=*s.job;require(j.ready,Fault::uncommitted,"stream resource is incomplete");
+    auto&s=owned(token);auto&j=*s.job;require(j.ready&&!j.failed,Fault::uncommitted,"stream resource is incomplete");
     require(permission==Permission::read||permission==Permission::read_write,Fault::argument,"stream publication permission");
     space_.publish_frozen(*j.pin,permission);auto output=j.output;j.pin.reset();retire(s);return output;
   }

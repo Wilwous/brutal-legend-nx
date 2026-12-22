@@ -510,3 +510,30 @@ No new header selectors or game resource formats are admitted.
 
 Linux authored controls passed; real SDK and compatibility ELF pending.
 No generated title code, runtime title execution or gate change.
+
+## T461–T490 verified snapshot ranges
+
+A stream range now binds the offset and length to the exact physical extent
+and previously verified whole-source SHA256 of the immutable Service snapshot.
+The caller supplies a separate SHA256 for the range. Validation uses subtraction
+before conversion to a cursor. Each job owns a distinct source handle; existing
+budgeted delivery, write freeze, incremental output hashing, publication and
+cancellation are reused. The guest allocation covers only the requested range.
+The legacy whole-file path remains available. A failed transfer cannot resume
+even if a competing lease temporarily prevents rollback; it may only be canceled.
+A range with mismatched identity or bounds is refused without a guest allocation.
+
+The authored tests exercise separate cursors, chunk boundaries, EOF, wrong
+parent and extent, overflowing offset, missing source digest, wrong slice digest,
+and failure with a competing lease. Linux GCC Debug, Release and ASan/UBSan
+are host evidence; SDK and target ELF checks remain separate. The Service
+still snapshots at most 64 KiB per file; this is not large-file filesystem
+streaming, a DFPF parser, or evidence of any title header/payload pairing.
+No unknown field, endian convention or archive offset base is inferred.
+
+The previous authored SP update stores use pre-update SP for effective address,
+publish BE bytes before r1, and use the new expected SP at subsequent hooks.
+The private opcode, stored operand and normalization against the original
+structural ledger are not established in this environment. No entry authority,
+no original execution and no gate change. Next qualify metadata/payload pairing
+and offset units against retained evidence before adding a format-specific reader.

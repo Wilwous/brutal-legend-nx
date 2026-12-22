@@ -89,6 +89,66 @@ int main(){try{
  }
  r::Service source(temp.path.string(),manifest);
  const r::Stream::Expected expected{"demo:/geometry.bin",uint32_t(data.size()),hash},tiny{"demo:/scene.bin",uint32_t(small.size()),small_hash};
+ {Space space(65536);r::Stream stream(source,space);
+  // An authored archive-like byte range crosses two delivery steps, with
+  // independently checked full-source and slice identities.
+  const r::Stream::Expected slice{expected.path,4101,unhex("ac21868fcd598360e763331f83a5e173c05010ad1a8fdcce2aad1ea250f12424")};
+  const r::Stream::SourceRange range{123,data.size(),hash};
+  auto wrong=range;wrong.source_sha256[0]^=1;
+  no([&]{stream.begin_range(slice,wrong);},Fault::argument);
+  wrong=range;wrong.physical_extent++;no([&]{stream.begin_range(slice,wrong);},Fault::argument);
+  wrong=range;wrong.offset=UINT64_MAX;no([&]{stream.begin_range(slice,wrong);},Fault::bounds);
+  wrong=range;wrong.offset=data.size()-4100;no([&]{stream.begin_range(slice,wrong);},Fault::bounds);
+  zero(stream,space,source);
+  auto a=stream.begin_range(slice,range),b=stream.begin_range(slice,range);
+  check(stream.reserved_bytes()==16384);
+  for(auto t:{a,b}){
+    check(stream.step(t,4096).transferred==4096);
+    check(stream.step(t,4096).transferred==4101);
+    check(!stream.step(t,4096).ready);
+    check(stream.step(t,4096).ready);
+    auto h=stream.take(t);auto bytes=space.read(h.address,h.size);
+    check(bytes.size()==4101&&std::equal(bytes.begin(),bytes.end(),std::as_bytes(std::span(data)).begin()+123));
+    compared+=h.size;space.release(h);
+  }
+  zero(stream,space,source);
+  auto end=stream.begin_range({tiny.path,2,unhex("21180c1fd2b6fd2408aae0b2b94021bdd27066a58bf14c0da6c1d27e1f51f4a2")},{3,5,small_hash});
+  while(!stream.step(end,1).ready){}
+  auto last=stream.take(end);check(space.load<uint16_t>(last.address)==0x1924);space.release(last);
+  zero(stream,space,source);
+  const std::array<r::Manifest,1> unchecked{{{"scene.bin",5,std::nullopt}}};
+  r::Service unverified(temp.path.string(),unchecked);r::Stream denied(unverified,space);
+  no([&]{denied.begin_range(tiny,{0,5,small_hash});},Fault::argument);
+  zero(denied,space,unverified);
+ }
+ {Space space(65536);r::Stream stream(source,space);
+  const r::Stream::Expected slice{expected.path,4101,unhex("ac21868fcd598360e763331f83a5e173c05010ad1a8fdcce2aad1ea250f12424")};
+  const r::Stream::SourceRange range{123,data.size(),hash};
+  auto invalid=slice;invalid.sha256[0]^=1;
+  auto bad=stream.begin_range(invalid,range);
+  while(stream.progress(bad).transferred<slice.size)stream.step(bad);
+  while(stream.progress(bad).verified<4096)stream.step(bad);
+  {
+    auto pin=space.pin(0x10000000,1);
+    no([&]{stream.step(bad);},Fault::ownership);
+    no([&]{stream.step(bad);},Fault::stale);
+    no([&]{stream.take(bad);},Fault::uncommitted);
+  }
+  stream.cancel(bad);zero(stream,space,source);
+ }
+ // A recoverable protection error must not resurrect a failed job if a
+ // competing lease initially prevents rollback.
+ {Space space(65536);r::Stream stream(source,space);auto marker=space.allocate(4);auto job=stream.begin(tiny);
+  {
+    auto pin=space.pin(marker.address+4096,1);
+    auto staged=Space::Handle{marker.owner,marker.id+1,marker.address+4096,tiny.size};
+    space.protect(staged,Permission::read);
+    no([&]{stream.step(job);},Fault::ownership);
+    space.protect(staged,Permission::read_write);
+    no([&]{stream.step(job);},Fault::stale);
+  }
+  stream.cancel(job);space.release(marker);zero(stream,space,source);
+ }
  {Space space(1024*1024);r::Stream stream(source,space);zero(stream,space,source);
   no([&]{r::Stream bad(source,space,4095);},Fault::argument);no([&]{stream.begin({expected.path,0,hash});},Fault::bounds);
   no([&]{stream.begin({expected.path,r::Service::max_file+1,hash});},Fault::bounds);no([&]{stream.begin({expected.path,expected.size,{}});},Fault::argument);

@@ -23,7 +23,8 @@ class Service {
   struct Handle {uint64_t owner{};uint32_t slot{},generation{};};
   static constexpr uint32_t max_read=4096,max_file=64*1024,max_files=16,max_handles=32;
  private:
-  struct Resource {std::string path;std::vector<uint8_t> bytes;};
+  friend class Stream;
+  struct Resource {std::string path;std::vector<uint8_t> bytes;std::optional<Digest> verified;};
   struct Slot {uint32_t generation{1};size_t resource{},cursor{};bool active{};};
   inline static std::atomic<uint64_t> next_owner_{1};
   inline static std::atomic<size_t> handles_total_{},resident_total_{};
@@ -109,6 +110,14 @@ class Service {
     require(h.slot<slots_.size(),Fault::ownership,"invalid resource handle slot");auto&s=slots_[h.slot];
     require(s.active&&h.generation==s.generation,Fault::stale,"stale resource handle generation");return s;
   }
+  // Only the stream may set its private source cursor. Bind the range to
+  // the complete, already verified immutable Service snapshot.
+  void select_range(Handle h,uint64_t offset,uint64_t length,uint64_t extent,const Digest& identity){
+    std::lock_guard lock(mutex_);auto&s=owned(h);const auto&r=resources_[s.resource];
+    require(extent==r.bytes.size()&&identity!=Digest{}&&r.verified&&*r.verified==identity,Fault::argument,"resource range source identity");
+    require(length&&offset<=extent&&length<=extent-offset,Fault::bounds,"resource range extent");
+    s.cursor=size_t(offset);
+  }
  public:
   Service(std::string native_root,std::span<const Manifest> manifest){
     require(owner_!=0&&!manifest.empty()&&manifest.size()<=max_files,Fault::argument,"resource manifest budget");
@@ -130,7 +139,7 @@ class Service {
       auto bytes=load(native_root,m);
 #endif
       require(!m.sha256||native_image::digest(bytes)==*m.sha256,Fault::argument,"resource SHA256 identity mismatch");
-      resident_+=bytes.size();resources_.push_back({m.path,std::move(bytes)});
+      resident_+=bytes.size();resources_.push_back({m.path,std::move(bytes),m.sha256});
     }
     resident_total_+=resident_;alive_=true;
   }

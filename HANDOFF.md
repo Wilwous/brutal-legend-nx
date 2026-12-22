@@ -1,5 +1,7 @@
 # Apple Silicon synthetic trace integrity
 
+**T461–T490 PARTIAL.** Verified-source range streaming and sticky failure. See title compatibility critical path. Archive pairing and private SP lowering remain unqualified. Original execution NO-GO.
+
 **T431–T460 PARTIAL.** Versioned SP store and bounded header reads. See title compatibility critical path. Original execution NO-GO.
 
 **T401–T430 PARTIAL.** Exact Space byte gate. See the title compatibility critical path. Verify lowering and SP transitions before admission. Original execution NO-GO.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Wilwous
 #include "runtime/horizon/ansi.h"
+#include "runtime/horizon/resource_stream.h"
 #include "runtime/horizon/bink_stream.h"
 #include "fixture.h"
 #include <cstdio>
