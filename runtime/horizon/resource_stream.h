@@ -5,7 +5,7 @@
 #include <memory>
 namespace brutal::horizon::resources {
 // Incremental checked guest delivery from the existing immutable Service
-// snapshots, not snapshot-free filesystem I/O. One serialized application owner;
+// snapshots or explicitly admitted file ranges. One serialized application owner;
 // Service and Space must outlive this stream. No output token is exposed before
 // its complete size and SHA256 identity are verified. There is no duplicate cache.
 class Stream {
@@ -13,7 +13,7 @@ class Stream {
   static constexpr uint32_t max_jobs=8,max_step=Service::max_read;
   struct Token {uint64_t owner{};uint32_t slot{},generation{};};
   struct Expected {std::string path;uint32_t size{};Digest sha256{};};
-  struct SourceRange {uint64_t offset{},physical_extent{};Digest source_sha256{};};
+  struct SourceRange {uint64_t offset{},physical_extent{};Digest source_sha256{};bool file_backed{};};
   struct Progress {uint32_t transferred{},total{};bool ready{};uint32_t verified{};};
  private:
   // Fixed-storage SHA256 state permits verification to consume the same byte
@@ -72,7 +72,8 @@ class Stream {
   Stream(const Stream&)=delete;Stream&operator=(const Stream&)=delete;
   ~Stream(){try{shutdown();}catch(...){std::terminate();}}
   Token begin(Expected expected){return begin_impl(std::move(expected),std::nullopt);}
-  // The range SHA identifies the output, the source SHA identifies its parent.
+  // The range SHA identifies the output. Snapshot ranges also bind the parent
+  // SHA; explicit file ranges use a held descriptor and do not claim parent SHA.
   Token begin_range(Expected expected,SourceRange range){return begin_impl(std::move(expected),range);}
  private:
   Token begin_impl(Expected expected,std::optional<SourceRange> range){
@@ -86,7 +87,7 @@ class Stream {
     auto job=std::make_unique<Job>(std::move(expected));job->charge=charge;
     job->source=service_.open(job->expected.path);job->source_open=true;
     try{
-      if(range)service_.select_range(job->source,range->offset,job->expected.size,range->physical_extent,range->source_sha256);
+      if(range)service_.select_range(job->source,range->offset,job->expected.size,range->physical_extent,range->source_sha256,range->file_backed);
       else require(service_.size(job->source)==job->expected.size,Fault::argument,"stream expected source size");
       job->output=space_.allocate(job->expected.size);
       try{job->pin.emplace(space_,job->output);}catch(...){space_.release(job->output);throw;}
@@ -103,7 +104,7 @@ class Stream {
     try{
       if(j.loaded<j.expected.size){
         uint32_t requested=std::min(budget,j.expected.size-j.loaded);
-        auto n=service_.read(j.source,space_,j.output,j.output.address+j.loaded,requested);
+        auto n=service_.read_impl(j.source,space_,j.output,j.output.address+j.loaded,requested,true);
         require(n&&n<=requested,Fault::unsupported,"stream premature EOF");j.loaded+=n;
         if(j.loaded==j.expected.size){space_.freeze_writes(j.output,*j.pin);close_source(j);}
       }else{

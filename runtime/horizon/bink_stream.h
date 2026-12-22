@@ -3,6 +3,7 @@
 #pragma once
 #include "bink_metadata.h"
 #include "native_image_plan.h"
+#include "resource_stream.h"
 #include <cstring>
 
 namespace brutal::horizon::resources::bink {
@@ -20,6 +21,20 @@ inline Metadata inspect_prefix(Space& s,Space::Handle prefix,uint64_t physical_e
   if(expected==native_image::Digest{} || native_image::digest(snapshot)!=expected)
     throw Error(Fault::argument,"BIKi detached prefix identity");
   return parse(snapshot,physical_extent);
+}
+
+// Only use a caller-verified metadata prefix and independent chunk digest.
+// The Stream binds the requested source extent to the actual held file.
+inline Stream::Token begin_frame_chunk(Stream& stream,std::string path,const Metadata& index,
+                                      size_t frame,uint32_t offset,uint32_t count,
+                                      const native_image::Digest& digest){
+  if(frame>=index.frames.size())throw Error(Fault::bounds,"BIKi frame index");
+  const auto f=index.frames[frame];
+  if(!count||offset>=f.length||count>f.length-offset||
+     f.offset<index.layout.prefix_size||uint64_t(f.offset)+f.length>index.layout.extent)
+    throw Error(Fault::bounds,"BIKi file frame chunk");
+  return stream.begin_range({std::move(path),count,digest},
+                            {uint64_t(f.offset)+offset,index.layout.extent,{},true});
 }
 
 // A complete, immutable standalone file after stream ownership transfer.

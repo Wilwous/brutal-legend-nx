@@ -22,7 +22,23 @@ static void reject(h::Fault fault,auto f) {
   }
   throw std::runtime_error("missing refusal");
 }
-int main(){
+int main(int argc,char** argv){
+  // Optional synthetic-only link probe keeps the real ROMFS/seek path in the
+  // compatibility ELF. No packaged fixture or target execution is implied.
+  if(argc==2&&std::string_view(argv[1])=="--file-probe"){
+#ifdef __SWITCH__
+    namespace r=h::resources;
+    const std::array<r::Manifest,1> files{{{"probe.bin",1,std::nullopt,true}}};
+    r::Service service("romfs:/resources",files);Space space(4096);
+    r::Stream stream(service,space,4096);const std::array<uint8_t,1> data{};
+    auto job=stream.begin_range({"demo:/probe.bin",1,h::native_image::digest(data)},{0,1,{},true});
+    while(!stream.step(job).ready){}
+    auto result=stream.take(job);space.release(result);service.shutdown();
+    return service.file_stats().open_files!=0;
+#else
+    return 2;
+#endif
+  }
   using h::Fault;
   Space s;
   auto out=s.allocate(16),src=s.allocate(10);

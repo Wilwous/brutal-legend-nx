@@ -9,6 +9,7 @@
 #include <iostream>
 #include <source_location>
 #include <cstdlib>
+#include <chrono>
 using namespace brutal::horizon;
 namespace r=resources;namespace fs=std::filesystem;
 namespace {
@@ -208,6 +209,104 @@ int main(){try{
  }
  {Space space(65536);{r::Stream stream(source,space);auto job=stream.begin(tiny);stream.step(job,1);}check(space.live()==0&&space.leases()==0&&source.live()==0);}
  {Space space(65536);r::Stream stream(source,space);auto job=stream.begin(tiny);stream.step(job,1);source.shutdown();no([&]{stream.step(job);},Fault::stale);zero(stream,space,source);}
+ // Opt-in native files: independent staged cursors and authenticated slices.
+ // Sparse authored payload probes >4 GiB offsets without allocating the file.
+ {
+  auto started=std::chrono::steady_clock::now();
+  constexpr uint64_t high=(uint64_t{1}<<32)+17,physical=high+5;
+  std::vector<uint8_t> ordinary(131072);
+  for(size_t i=0;i<ordinary.size();++i)ordinary[i]=uint8_t(i*7+(i>>10));
+  put(temp.path/"ordinary.bin",ordinary);
+  {std::ofstream f(temp.path/"sparse.bin",std::ios::binary);
+   f.seekp(std::streamoff(high));f.write(reinterpret_cast<const char*>(small.data()),5);check(bool(f));}
+  check(fs::file_size(temp.path/"sparse.bin")==physical);
+  struct stat sparse_stat{};
+  check(::stat((temp.path/"sparse.bin").c_str(),&sparse_stat)==0);
+  auto sparse_bytes=uint64_t(sparse_stat.st_blocks)*512;
+  check(sparse_bytes<1024*1024);
+  auto movie=original_bink::make();
+  original_bink::put(movie,4,131072-8);
+  original_bink::put(movie,12,131072-142);
+  original_bink::put(movie,80,131072);
+  {std::ofstream f(temp.path/"large.bik",std::ios::binary);
+   f.write(reinterpret_cast<const char*>(movie.data()),movie.size());f.seekp(131071);f.put(0);check(bool(f));}
+  const std::array<r::Manifest,3> files{{
+    {"ordinary.bin",ordinary.size(),std::nullopt,true},
+    {"sparse.bin",physical,std::nullopt,true},
+    {"large.bik",131072,std::nullopt,true}
+  }};
+  auto bad_manifest=files;bad_manifest[0].sha256=hash;
+  no([&]{r::Service invalid(temp.path.string(),bad_manifest);},Fault::argument);
+  r::Service disk(temp.path.string(),files);
+  Space memory(1024*1024);r::Stream stream(disk,memory);
+  auto st=disk.file_stats();check(st.open_files==3&&st.reads==0&&st.bytes==0);
+  const r::Stream::Expected entry{"demo:/ordinary.bin",4101,unhex("c12785b8d0157aee7d3e473a49f29c392ac95abe934464fad99715ca0699f5a5")};
+  const r::Stream::SourceRange range{65535,ordinary.size(),{},true};
+  auto wrong=range;wrong.file_backed=false;
+  no([&]{stream.begin_range(entry,wrong);},Fault::argument);
+  wrong=range;wrong.source_sha256=hash;
+  no([&]{stream.begin_range(entry,wrong);},Fault::argument);
+  wrong=range;wrong.offset=UINT64_MAX;
+  no([&]{stream.begin_range(entry,wrong);},Fault::bounds);
+  wrong=range;wrong.physical_extent++;
+  no([&]{stream.begin_range(entry,wrong);},Fault::argument);
+  no([&]{stream.begin_range({entry.path,0,entry.sha256},range);},Fault::bounds);
+  auto raw=disk.open(entry.path);auto output=memory.allocate(4);
+  no([&]{disk.read(raw,memory,output,output.address,4);},Fault::unsupported);
+  check(disk.position(raw)==0);disk.close(raw);memory.release(output);
+  auto a=stream.begin_range(entry,range),b=stream.begin_range(entry,range);
+  check(stream.step(a,4096).transferred==4096);
+  check(stream.step(b,4096).transferred==4096);
+  for(auto token:{a,b}){
+    while(!stream.step(token).ready){}
+    auto h=stream.take(token);auto bytes=memory.read(h.address,h.size);
+    check(std::equal(bytes.begin(),bytes.end(),std::as_bytes(std::span(ordinary)).begin()+65535));
+    memory.release(h);
+  }
+  st=disk.file_stats();check(st.reads==4&&st.bytes==8202);
+  // A reordered path cannot replace a descriptor already held by Service.
+  fs::rename(temp.path/"sparse.bin",temp.path/"retained.bin");
+  put(temp.path/"sparse.bin",small);
+  const r::Stream::Expected tail{"demo:/sparse.bin",5,small_hash};
+  auto token=stream.begin_range(tail,{high,physical,{},true});
+  while(!stream.step(token,3).ready){}
+  auto h=stream.take(token);check(memory.load<uint8_t>(h.address+4)==36);memory.release(h);
+  auto wrong_digest=tail;wrong_digest.sha256=hash;
+  token=stream.begin_range(wrong_digest,{high,physical,{},true});
+  check(!stream.step(token).ready);
+  no([&]{stream.step(token);},Fault::argument);zero(stream,memory,disk);
+  // Cancel before publication, then truncate the actual open source.
+  token=stream.begin_range(tail,{high,physical,{},true});
+  check(!stream.step(token,1).ready);stream.cancel(token);zero(stream,memory,disk);
+  fs::resize_file(temp.path/"retained.bin",high+2);
+  token=stream.begin_range(tail,{high,physical,{},true});
+  no([&]{stream.step(token);},Fault::argument);zero(stream,memory,disk);
+  // Verified detached BIKi prefix and a bounded opaque chunk of its last frame.
+  auto prefix=std::span(movie).first(original_bink::prefix_size);
+  auto prefix_hash=native_image::digest(prefix);
+  token=stream.begin_range({"demo:/large.bik",uint32_t(prefix.size()),prefix_hash},
+                           {0,131072,{},true});
+  while(!stream.step(token,31).ready){}
+  h=stream.take(token);
+  auto index=r::bink::inspect_prefix(memory,h,131072,prefix_hash);
+  check(index.frames.size()==3&&index.frames.back().length==131072-142);
+  memory.release(h);
+  std::array<uint8_t,4> zeros{};
+  no([&]{r::bink::begin_frame_chunk(stream,"demo:/large.bik",index,3,0,4,native_image::digest(zeros));},Fault::bounds);
+  no([&]{r::bink::begin_frame_chunk(stream,"demo:/large.bik",index,2,index.frames.back().length-3,4,native_image::digest(zeros));},Fault::bounds);
+  token=r::bink::begin_frame_chunk(stream,"demo:/large.bik",index,2,index.frames.back().length-4,4,native_image::digest(zeros));
+  while(!stream.step(token).ready){}
+  h=stream.take(token);check(memory.load<uint32_t>(h.address)==0);memory.release(h);
+  zero(stream,memory,disk);
+  st=disk.file_stats();
+  check(st.reads==12&&st.bytes==8301&&st.open_files==3);
+  disk.shutdown();check(disk.file_stats().open_files==0);
+  std::cout<<"file-backend extent="<<physical<<" offset="<<high
+      <<" reads="<<st.reads<<" bytes="<<st.bytes<<" buffer="<<r::Service::max_read
+      <<" peak_open_files="<<st.open_files<<" open_files=0"
+      <<" sparse_allocated_bytes="<<sparse_bytes
+      <<" elapsed_us="<<std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-started).count()<<"\n";
+ }
  check(r::Service::totals()==std::pair<size_t,size_t>{0,0});check(Space::totals()==std::pair<size_t,size_t>{0,0});
  std::cout<<"{\"suite\":\"resource-stream\",\"checks\":"<<checks<<",\"refusals\":"<<refusals<<",\"byte_comparisons\":"<<compared<<",\"budgeted_steps\":"<<steps<<",\"live_jobs\":0,\"allocations\":0,\"leases\":0}\n";
  }catch(const std::exception&e){std::cerr<<e.what()<<'\n';return 1;}}

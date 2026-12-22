@@ -537,3 +537,26 @@ The private opcode, stored operand and normalization against the original
 structural ledger are not established in this environment. No entry authority,
 no original execution and no gate change. Next qualify metadata/payload pairing
 and offset units against retained evidence before adding a format-specific reader.
+
+## T491–T520 opt-in native file ranges
+
+Service retains one read-only descriptor per admitted file-backed manifest,
+rather than increasing the 64 KiB snapshot ceiling. Under its existing lock
+each source handle has an independent 64-bit cursor. Seek/extent checks
+refuse unrepresentable offsets, short reads and changed sizes before guest
+publication. The fixed 4096-byte input buffer is not a full-file cache.
+A file-backed SourceRange explicitly leaves the parent SHA absent: a trusted
+caller supplies the expected range SHA, and existing Stream staging verifies
+it before take. No whole-file identity, mutable-source atomic snapshot or
+unauthenticated guest file delivery is provided. Larger entries require trusted
+digest receipts per at-most-64-KiB guest chunk; empty entries refuse.
+Native file handles close at Service shutdown, not individual job cancellation.
+
+Existing BIKi prefix inspection and checked frame-chunk selection use the same
+verified range pipeline, with caller-verified metadata and independent chunk
+digest. No codec or playback. DFPF fields, pairing, transformations and
+archive-wide identity remain UNKNOWN. Host synthetic coverage includes an
+ordinary 128 KiB fixture and a sparse file above 4 GiB, interleaved cursors,
+path replacement, cancellation, changed length and wrong digest. Target
+ROMFS file I/O and 64-bit seek support remain unverified at runtime.
+No original execution or admission gate change.
