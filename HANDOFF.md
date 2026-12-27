@@ -1,9 +1,14 @@
 # Apple Silicon synthetic trace integrity
 
 **T521–T550 PARTIAL.** Archive index and per-chunk delivery tested on host.
-CI recovery candidate separates diagnostic stderr from structured stdout.
-Filesystem probe target and hardware pending; use the [switch-file-probe] marker
-(with compat-elf) for the separate T550 artifact. DFPF UNKNOWN; original execution NO-GO.
+Diagnostics now go to stderr and structured stdout passes CI.
+[Run 51082069532](https://github.com/Wilwous/brutal-legend-nx/actions/runs/51082069532)
+at `605ee6a8980a4125e27faad39228b6940985526f` passed the AArch64
+compatibility and SDK fence links and packaged the T550 ROMFS probe.
+Use the verified inner `synthetic-t550/brutal-nx-t550.zip` (SHA-256
+`aa62d550dc585dca39531e58edaa13c8a6aa6380cfdc569189e6dff2b3956414`).
+**HARDWARE PENDING.** Capture the full screen and confirm normal PLUS exit
+to hbmenu. SD remains untested. DFPF UNKNOWN. Original execution NO-GO.
 
 **T491–T520 PARTIAL.** Explicit descriptor-backed verified ranges, bounded BIKi frame chunks; DFPF pairing unknown. See title compatibility critical path. Original execution NO-GO.
 

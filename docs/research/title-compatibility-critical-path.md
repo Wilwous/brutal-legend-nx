@@ -585,6 +585,7 @@ The separate T550 synthetic-filesystem workflow is triggered with the
 [switch-file-probe] commit marker; it packages independently authored ROMFS
 fixtures and tests file reads, independent cursors, verification, rejection,
 cancellation and opaque BIKi prefix/frame bytes. SD is NOT TESTED: Service
-continues to permit only the packaged ROMFS root on target. Target compile
-and link are pending CI; runtime is pending a full screen photograph and
-normal PLUS exit. No prior probe is rebuilt by the new marker.
+continues to permit only the packaged ROMFS root on target. Target compilation and
+linking passed in CI run 51082069532 at 605ee6a. The AArch64 PIE had no
+unresolved strong symbols. Hardware verification still requires a full
+screen photograph and normal PLUS exit. No prior probe is rebuilt by the new marker.
