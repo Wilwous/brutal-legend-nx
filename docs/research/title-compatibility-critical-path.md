@@ -629,3 +629,39 @@ the requested header bytes. A mip read verifies one complete chunk at a time.
 Consume only the returned slice and release the allocation before resuming.
 Header success gives no guarantee for unread chunks. No decoding, GPU upload
 or title admission. The compatibility ELF includes a link-only DDS path.
+
+## T581–T610 physical frame binding
+
+A bounded local screen inspected at most 512 initial records and 32
+candidate bodies per archive across six archives. For the selected subset,
+the third big-endian word shifted right three gives a byte offset from
+payload start. Its low three bits equal one. The second word equals twice
+the stored length and the first equals 512 times that length. Alignment is
+2048 or four bytes by observed variant. Adjacent boundaries were a screen,
+not evidence of an exact stored length.
+
+A reverse scan enumerated length-prefixed frames independently of record
+offsets in the first 512 KiB of each of three payloads. Seven entries across
+both variants matched a single frame each by name, physical interval and
+digest. Two contain the full delimited reference and five contain the name
+as a reference prefix followed by an underscore. The latter is weaker
+identity evidence. The internal big-endian body count excludes its own
+four bytes and includes the final NUL. All seven passed host replay through
+the [frame reader](../../runtime/horizon/dfpf_frame.h), totaling 8439 frame
+bytes. Digests pin the observations for replay, without proving provenance.
+No general compression or logical-size rule follows.
+
+The trusted receipt binds a manifest stem, both physical extents, the
+88-byte header prefix and selected record digests, ordinal, name, interval
+and payload digest. Four verified metadata reads use a separate 16 KiB
+scratch arena on the same Service. Only zero auxiliary selectors are
+admitted. The reader accepts a single frame up to 4096 bytes, checks
+framing and name after chunk verification and transfers a read-only handle.
+Release it after use. This verifies selected ranges only. The caller must
+budget one page per attempted payload in the monotonic guest arena.
+Public tests use authored files only. The ELF probe is link-only.
+
+A candidate transformed-frame size relation matched just three of 25
+sampled records. No independently verified texture dimensions, mip layout,
+stored-to-logical conversion or codec. Title textures remain UNKNOWN.
+T550 hardware pending. Original execution NO-GO.

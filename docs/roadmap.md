@@ -1,5 +1,10 @@
 # Research roadmap — title readiness evidence
 
+**T581–T610 PARTIAL.** [Seven DFPF frame bindings](research/title-compatibility-critical-path.md#t581t610-physical-frame-binding)
+passed host replay. Next establish an independent end boundary and
+logical size for one transformed entry before admitting a second profile.
+Keep title textures UNKNOWN and original execution NO-GO.
+
 **T551–T580 PARTIAL.** [Resource metadata](research/title-compatibility-critical-path.md#t551t580-resource-metadata)
 covers DFPF table boundaries and synthetic DDS/BC1 streaming. Next test
 the two offset variants separately against independent physical extents

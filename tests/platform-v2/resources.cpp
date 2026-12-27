@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Wilwous
 #include "runtime/horizon/dds_texture.h"
+#include "tests/platform-v2/dfpf_fixture.h"
 #include "runtime/horizon/ansi.h"
 #include "runtime/horizon/bink_stream.h"
 #include "tests/bink-metadata/fixture.h"
@@ -23,6 +24,56 @@ void zero(r::Stream&s,Space&space,r::Service&source){check(s.live()==0&&s.bytes(
 }
 int main(){try{
  Temp temp;std::vector<uint8_t> data(9001);for(size_t i=0;i<data.size();++i)data[i]=uint8_t(i*13+(i>>8));std::vector<uint8_t> small{4,9,16,25,36};
+ // The original receipt stays fixed for on-disk corruption controls.
+ for(bool compact:{false,true}){
+  FrameFixture good(compact);
+  auto receipt=good.receipt();
+  auto run=[&](const FrameFixture& f,const r::DfpfFrame::Receipt& expected,
+               std::optional<Fault> failure){
+    put(temp.path/"pair.~h",f.header);put(temp.path/"pair.~p",f.payload);
+    r::Service disk(temp.path.string(),f.files());Space memory(4096);
+    r::Stream stream(disk,memory);
+    auto load=[&]{return r::DfpfFrame::read(stream,expected);};
+    if(failure)no(load,*failure);
+    else{
+      auto h=load();check(h.size==f.length);
+      for(unsigned j=0;j<h.size;++j){
+        check(memory.load<uint8_t>(h.address+j)==f.payload[f.offset+j]);++compared;
+      }
+      no([&]{memory.store<uint8_t>(h.address,0);},Fault::protection);
+      memory.release(h);
+    }
+    zero(stream,memory,disk);disk.shutdown();check(!disk.file_stats().open_files);
+  };
+  run(good,receipt,{});
+  for(auto i:{0,2064,2085,2086,2098}){
+    auto f=good;f.header[i]^=1;run(f,receipt,Fault::argument);
+  }
+  for(auto i:{0u,4u,14u,good.length-1}){
+    auto f=good;f.payload[f.offset+i]^=1;
+    run(f,receipt,Fault::argument);
+    run(f,f.receipt(),Fault::argument);
+  }
+  auto bad=receipt;bad.offset=UINT64_MAX;run(good,bad,Fault::bounds);
+  bad=receipt;bad.ordinal=UINT32_MAX;run(good,bad,Fault::bounds);
+  bad=receipt;bad.name="test/fake";run(good,bad,Fault::argument);
+  bad=receipt;bad.frame={};run(good,bad,Fault::argument);
+  bad=receipt;bad.payload_size++;run(good,bad,Fault::argument);
+  bad=receipt;bad.header_size++;run(good,bad,Fault::argument);
+  bad=receipt;bad.offset+=2048;run(good,bad,compact?Fault::argument:Fault::bounds);
+  auto mutate=[&](size_t at,uint32_t value,Fault fault){
+    auto f=good;f.put(f.header,at,value);run(f,f.receipt(),fault);
+  };
+  mutate(4,0,Fault::unsupported);mutate(32,UINT32_MAX,Fault::bounds);
+  mutate(60,UINT32_MAX,Fault::bounds);mutate(80,0,Fault::bounds);
+  mutate(2064,0,Fault::argument);mutate(2068,0,Fault::argument);
+  mutate(2072,1,Fault::argument);mutate(2076,6,Fault::unsupported);
+  mutate(2076,0xfffff802,Fault::bounds);
+ }
+ for(auto name:{"pair.~h/leaf","pair.~x","pair.~p.bak",".~p"}){
+   std::array<r::Manifest,1> files{{{name,64,{},true}}};
+   no([&]{r::Service disk(temp.path.string(),files);},Fault::argument);
+ }
  // Authored 9x5 BC1 with 4x2, 2x1 and 1x1 tail levels.
  {
   std::vector<uint8_t> image(200);

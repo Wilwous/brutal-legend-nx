@@ -55,7 +55,7 @@ class Service {
     require(std::setvbuf(file.get(),nullptr,_IONBF,0)==0,Fault::unsupported,"resource buffering configuration");
     extent(file.get(),size);return file;
   }
-  static void path(std::string_view p){
+  static void path(std::string_view p,bool file=false){
     require(!p.empty()&&p.size()<=240,Fault::argument,"resource path extent");
     size_t start=0;
     for(size_t i=0;i<=p.size();++i){
@@ -63,6 +63,8 @@ class Service {
         auto part=p.substr(start,i-start);
         require(!part.empty()&&part!="."&&part!="..",Fault::argument,"resource path component");start=i+1;
       }else{
+        // Only a terminal archive suffix on a named file, never a directory.
+        if(file && i>start+1 && (p.substr(i-1)==".~h" || p.substr(i-1)==".~p"))continue;
         auto c=p[i];require((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c=='-'||c=='.',Fault::argument,"resource path character");
       }
     }
@@ -158,7 +160,7 @@ class Service {
   Service(std::string native_root,std::span<const Manifest> manifest){
     require(owner_!=0&&!manifest.empty()&&manifest.size()<=max_files,Fault::argument,"resource manifest budget");
     // Validate the entire manifest before performing any I/O.
-    for(size_t i=0;i<manifest.size();++i){auto&m=manifest[i];path(m.path);
+    for(size_t i=0;i<manifest.size();++i){auto&m=manifest[i];path(m.path,m.file_backed);
       if(m.file_backed){
         require(!m.sha256,Fault::argument,"file source needs per-range identity, not an asserted whole-file hash");
         require(m.expected_size<=uint64_t(std::numeric_limits<off_t>::max()),Fault::bounds,"resource file extent not representable");
@@ -195,7 +197,7 @@ class Service {
   Handle open(std::string_view virtual_path){
     std::lock_guard lock(mutex_);require(alive_,Fault::stale,"resource service closed");
     constexpr std::string_view prefix="demo:/";require(virtual_path.starts_with(prefix),Fault::argument,"resource virtual root");
-    virtual_path.remove_prefix(prefix.size());path(virtual_path);
+    virtual_path.remove_prefix(prefix.size());path(virtual_path,true);
     size_t index=0;while(index<resources_.size()&&resources_[index].path!=virtual_path)++index;
     require(index<resources_.size(),Fault::unsupported,"resource outside explicit manifest");
     for(uint32_t i=0;i<slots_.size();++i){auto&s=slots_[i];if(!s.active&&s.generation!=UINT32_MAX){s.resource=index;s.cursor=0;s.active=true;++handles_total_;return {owner_,i,s.generation};}}

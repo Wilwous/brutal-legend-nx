@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Wilwous
 #include "runtime/horizon/ansi.h"
 #include "runtime/horizon/dds_texture.h"
+#include "tests/platform-v2/dfpf_fixture.h"
 #include "runtime/horizon/bink_stream.h"
 #include "fixture.h"
 #include <cstdio>
@@ -25,6 +26,19 @@ static void reject(h::Fault fault,auto f) {
 int main(int argc,char** argv){
   // Optional synthetic-only link probe keeps the real ROMFS/seek path in the
   // compatibility ELF. No packaged fixture or target execution is implied.
+  if(argc==2&&std::string_view(argv[1])=="--frame-probe"){
+#ifdef __SWITCH__
+    FrameFixture fixture(true);
+    h::resources::Service service("romfs:/resources",fixture.files());
+    Space space(16384);
+    h::resources::Stream stream(service,space);
+    auto result=h::resources::DfpfFrame::read(stream,fixture.receipt());
+    space.release(result);stream.shutdown();service.shutdown();
+    return service.file_stats().open_files!=0;
+#else
+    return 2;
+#endif
+  }
   if(argc==2&&std::string_view(argv[1])=="--file-probe"){
 #ifdef __SWITCH__
     namespace r=h::resources;

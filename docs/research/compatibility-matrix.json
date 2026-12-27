@@ -901,5 +901,13 @@
     "title_texture": "UNKNOWN",
     "title_geometry": "UNKNOWN",
     "entry": "BLOCKED"
+  },
+  "t581_t610": {
+    "dfpf_receipted_text_frames": "VERIFIED_HOST",
+    "observed_frame_count": 7,
+    "general_dfpf_mapping": "UNKNOWN",
+    "compressed_length": "UNKNOWN",
+    "title_texture": "UNKNOWN",
+    "entry": "BLOCKED"
   }
 }

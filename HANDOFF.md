@@ -1,5 +1,11 @@
 # Apple Silicon synthetic trace integrity
 
+**T581–T610 PARTIAL.** [Physical frame binding](docs/research/title-compatibility-critical-path.md#t581t610-physical-frame-binding)
+verified seven short text frames on the local host across both DFPF
+variants. Use only separately receipted entries. General payload layout,
+compression and original texture interpretation remain UNKNOWN.
+T550 HARDWARE PENDING. Original execution NO-GO.
+
 **T551–T580 PARTIAL.** [Asset qualification](docs/research/title-compatibility-critical-path.md#t551t580-resource-metadata)
 confirms DFPF record and name boundaries across two observed variants.
 Payload mapping remains UNKNOWN. Synthetic 2D DDS/BC1 mip ranges pass

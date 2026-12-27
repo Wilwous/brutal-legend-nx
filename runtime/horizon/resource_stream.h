@@ -11,6 +11,7 @@ namespace brutal::horizon::resources {
 class ArchiveIndex;
 class Stream {
   friend class ArchiveIndex;
+  friend class DfpfFrame;
  public:
   static constexpr uint32_t max_jobs=8,max_step=Service::max_read;
   struct Token {uint64_t owner{};uint32_t slot{},generation{};};
