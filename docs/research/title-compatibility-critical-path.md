@@ -797,7 +797,8 @@ Discard that image. No rollback or title admission is implied.
 
 The title header independently confirms a 256 KiB stack request. The
 selected ReXGlue path (f5337cdc with local runtime changes) is
-Runtime::LoadXexImage → UserModule header cache → KernelState::PrepareModuleLaunch
+Runtime::LoadXexImage → UserModule header cache → SetExecutableModule
+→ deferred dispatch worker → KernelState::PrepareModuleLaunch
 → suspended main XThread with the module entry and no trampoline.
 Create allocates the stack, TLS and PCR, then ThreadState seeds r1 with
 the exclusive high bound and r13 with the PCR. After binding, thread
@@ -809,10 +810,16 @@ and CPU call path cannot independently attest this direct handoff.
 Two local SDK builds agreed when exercised with Memory, the stack heap
 and ThreadState alone. Both use a bottom-up search with 64 KiB pages.
 The local scalar initialization change leaves the r1 and r13 assignments
-intact. With a free first slot, the [GuestThread](../../runtime/horizon/guest.h)
-opt-in replay matches both bounds, 16-byte aligned SP, RW stack fill and
-inaccessible guard pages. It reserves both guards and rejects a collision
-instead of predicting later slots. All six static stores fit, covering
+intact. The empty range is a control. SetExecutableModule starts a 128 KiB
+XHostThread for deferred dispatch before the main thread. Its two guards
+bring the occupied span to 256 KiB. Replaying this allocation first moved
+the main SP by exactly that amount in both SDK builds and in the
+[GuestThread](../../runtime/horizon/guest.h) replay. Earlier audio or
+graphics worker stacks depend on configuration and remain unqualified.
+
+The opt-in path searches Space for the first available guarded interval.
+It matched both bounds, 16-byte aligned SP, RW stack fill and inaccessible
+guards in both layouts. All six static stores fit, covering
 40 disjoint bytes. Neither fixed image word intersects this allocation.
 No original instruction was run.
 

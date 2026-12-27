@@ -59,6 +59,23 @@ class Space {
     for(auto& [id,r]:regions_){(void)id;if(address>=r.h.address&&uint64_t(address)+size<=uint64_t(r.h.address)+r.h.size)return r;}
     throw Error(Fault::bounds,"guest span is not resident in one owned region");
   }
+  // Snapshot for suspended thread preparation. Allocation and both guard
+  // reservations still check overlap independently if the layout changes.
+  uint32_t first_stack_slot(uint64_t extent,uint32_t page){
+    std::lock_guard lock(mutex_);
+    uint64_t base=0x70000000;
+    while(base+extent<=0x7f000000){
+      auto next=base;
+      for(auto& [id,r]:regions_){
+        uint64_t end=uint64_t(r.h.address)+r.h.size;
+        if(r.h.address<base+extent&&end>base)
+          next=std::max(next,((end+page-1)/page)*page);
+      }
+      if(next==base)return uint32_t(base);
+      base=next;
+    }
+    throw Error(Fault::bounds,"no guarded SDK stack slot");
+  }
   void unlease(Handle h,bool frozen)noexcept{try{std::lock_guard lock(mutex_);auto& r=owned(h);if(!r.leases||(frozen&&!r.write_frozen))std::terminate();if(frozen)r.write_frozen=false;--r.leases;--lease_total_;}catch(...){std::terminate();}}
   static void check_frozen(const Region&r,Permission p){if(r.write_frozen&&p!=Permission::read&&p!=Permission::none)throw Error(Fault::protection,"leased verification forbids writable permission");}
  public:

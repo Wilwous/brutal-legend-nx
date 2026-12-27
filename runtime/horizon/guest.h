@@ -54,12 +54,12 @@ class GuestThread {
     std::memset(static_cast<void*>(&context),0,sizeof(context));context.msr=PPCContext{}.msr;
     allocations_.reserve(allocation_count());slots_.validate(slot_);if(slot_.index!=0)throw Error(Fault::unsupported,"selected generated TLS fixture requires slot zero");if(initial.size()>static_tls_size)throw Error(Fault::argument,"TLS template extent");
     try{
-      // ReXGlue XThread::AllocateStack, restricted to an empty first slot.
-      // Reserve both guards without committing them. Never relocate on collision.
-      constexpr uint32_t base=0x70000000,page=64*1024;
+      // ReXGlue XThread::AllocateStack searches above earlier worker stacks.
+      constexpr uint32_t page=64*1024;
+      uint32_t base=0;
       if(rex_stack_){
         auto size=(uint64_t(std::max(*rex_module_stack,16u*1024))+page-1)&~uint64_t(page-1);
-        if(base+size+2*page>0x7f000000)throw Error(Fault::bounds,"entry stack exceeds SDK range");
+        base=space_.first_stack_slot(size+2*page,page);
         stack=space_.allocate(uint32_t(size),base+page);
       }else stack=space_.allocate(16*1024);
       allocations_.push_back(stack);

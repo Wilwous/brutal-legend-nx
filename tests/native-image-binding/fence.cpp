@@ -71,11 +71,15 @@ void play(uint32_t body,Trial trial){
     n::Image image(space,plan,source,id.plan);
     n::Binding binding(image,space,module,id,id,functions,bounds,route,functions,n::ImportPolicy::no_function_imports);
     const bool rex=trial==Trial::rex_entry;
+    // SetExecutableModule creates the deferred dispatch worker first.
+    std::optional<h::GuestThread> worker;
+    if(rex)worker.emplace(space,module,slots,token,7,std::span<const std::byte>{},nullptr,128*1024);
     h::GuestThread guest(space,module,slots,token,7,{},nullptr,rex?std::optional<uint32_t>(65537):std::nullopt);
     if(rex){
-      check(guest.stack.address==0x70010000&&guest.stack.size==131072&&
-            guest.context.r1.u64==0x70030000,"rounded main stack and direct SP");
-      for(auto guard:{0x70000000u,0x70030000u})
+      check(worker->identity!=guest.identity&&worker->stack.address==0x70010000&&
+            worker->context.r1.u64==0x70030000&&guest.stack.address==0x70050000&&guest.stack.size==131072&&
+            guest.context.r1.u64==0x70070000,"rounded main stack and direct SP");
+      for(auto guard:{0x70000000u,0x70030000u,0x70040000u,0x70070000u})
         check(refuses([&]{space.read(guard,1);})&&refuses([&]{space.allocate(4096,guard);}),"reserved stack guard");
     }
     // Regenerate every grant and view after the substitution.
@@ -309,12 +313,10 @@ int main(){
   std::printf("PLAY-02 trials=%d\n",int(Trial::late_payload)-int(Trial::thread)+1);
   for(auto trial:{Trial::rex_entry,Trial::shifted_entry,Trial::recommitted})play(123,trial);
   {
-    h::Space isolated;h::ModuleLife owner(8);h::Slots pool;auto slot=pool.allocate();
-    auto occupied=isolated.allocate(4096,0x70020000);
+    h::Space isolated(3*65536);h::ModuleLife owner(8);h::Slots pool;auto slot=pool.allocate();
     auto before=h::Space::totals();
     check(refuses([&]{h::GuestThread t(isolated,owner,pool,slot,7,{},nullptr,1);})&&
-          h::Space::totals()==before,"upper guard collision rollback");
-    isolated.release(occupied);
+          h::Space::totals()==before,"upper guard capacity rollback");
     check(refuses([&]{h::GuestThread t(isolated,owner,pool,slot,7,{},nullptr,UINT32_MAX);}),"stack round overflow");
     pool.release(slot);
   }

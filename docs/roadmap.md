@@ -1,8 +1,8 @@
 # Research roadmap — title readiness evidence
 
 **PLAY-03 PARTIAL.** [Entry stack replay](research/title-compatibility-critical-path.md#play-03-entry-stack-replay)
-matched the SDK allocator and ThreadState on an empty stack range. Six
-stores fit. Next establish actual module-bound allocation order and
+matched the SDK allocator and ThreadState after dispatch worker setup. Six
+stores fit. Next bind earlier subsystem allocations to the module and verify
 pre-dispatch state across TLS, PCR and APC setup. Title authority remains
 blocked for all eight stores. Original execution NO-GO. T550 HARDWARE PENDING.
 
