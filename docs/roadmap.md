@@ -1,5 +1,11 @@
 # Research roadmap — title readiness evidence
 
+**PLAY-01.** [Static entry path](research/title-compatibility-critical-path.md#play-01-first-execution-path)
+takes priority over broad asset work. Next require an independently sourced
+entry and write-ownership record for the bounded route. Keep title execution
+blocked until context, observation and exception obligations close. Then
+qualify the next initializer before selecting further imports or graphics work.
+
 **T611–T640 VERIFIED SUBSET.** [Bounded zlib frames](research/title-compatibility-critical-path.md#t611t640-bounded-zlib-frames)
 and single-result lifetime passed host checks. Next test an independently
 identified named resource against the compact zlib profile. Keep other

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Wilwous
 #pragma once
 #include "native_image_plan.h"
-#include "generated.h"
+#include "ppc_prefix.h"
 namespace brutal::horizon::native_image {
 struct CodeIdentity {Digest source,ppc,generated,sdk,runtime,contracts,plan;uint32_t entry,tls;bool operator==(const CodeIdentity&)const=default;};
 struct Boundary {uint32_t pc,size;};
@@ -107,6 +107,36 @@ class Binding {
  // Host-selected straight-line profile with at most one matched direct call.
  // The route is a trusted input. Site metadata comes from the frozen map.
  void lend_exact(Scope& s,uint32_t sp,std::span<const ExactStep> steps){
+  bind_steps(s,sp,steps,0,0);
+ }
+ template<uint32_t Base,size_t Split,auto Words>
+ void lend_prefix(Scope& s,uint32_t sp,std::span<const ExactStep> steps,PpcPrefix<Base,Split,Words>){
+  using P=PpcPrefix<Base,Split,Words>;
+  try{
+   require(map_->functions.size()==2&&map_->sites.size()==P::count&&steps.size()==P::count&&
+           image_.plan().entry==Base,"prefix extent");
+   for(auto f:map_->functions)
+    require((f.address==Base&&f.implementation==&P::entry)||
+            (f.address==P::helper_pc&&f.implementation==&P::helper),"prefix implementation");
+   validate_image();
+   for(size_t i=0;i<P::count;++i){
+    const auto pc=P::pc(i);
+    require(space_.load<uint32_t>(pc)==Words[i],"prefix source word");
+    const auto op=Words[i]>>26;
+    auto kind=op==18?SiteKind::direct:op==19?SiteKind::ret:
+              (op==36||op==37||op==62)?SiteKind::write:SiteKind::branch;
+    auto site=std::find_if(map_->sites.begin(),map_->sites.end(),[&](Site a){return a.pc==pc;});
+    require(site!=map_->sites.end()&&site->kind==kind&&site->owner==(i<Split?Base:P::helper_pc)&&
+            site->width==(kind==SiteKind::write?(op==62?8:4):0)&&
+            site->target==(op==18?P::helper_pc:0),"prefix site");
+    auto step=std::find_if(steps.begin(),steps.end(),[&](const ExactStep& e){return e.pc==pc;});
+    require(step!=steps.end()&&step->update_sp==(op==37),"prefix update");
+   }
+   bind_steps(s,sp,steps,P::stop_pc,P::link);
+  }catch(...){s.aborted_=true;throw;}
+ }
+ private:
+ void bind_steps(Scope& s,uint32_t sp,std::span<const ExactStep> steps,uint32_t terminal,uint32_t lr){
   require(Scope::current_==&s&&!s.aborted_&&!s.finished_,"inactive exact scope");
   // A refused opt-in must not silently leave the weaker legacy path usable.
   struct Preflight {
@@ -136,7 +166,8 @@ class Binding {
    next+=4;
    if(site->kind==SiteKind::read||site->kind==SiteKind::write){
     const auto w=site->width;
-    require(!last&&e.view&&(w==4||w==8)&&!site->target,"scalar site");
+    require((!last||(terminal&&owner==plan.entry&&!link&&e.pc==terminal&&
+                     site->kind==SiteKind::write&&e.base==B::fixed))&&e.view&&(w==4||w==8)&&!site->target,"scalar site");
     auto ea=s.resolve(e,version_sp);
     require(ea%w==0&&uint64_t(ea)+w<=0x100000000ull,"exact native range");
     const auto mode=site->kind==SiteKind::read?Access::read:Access::write;
@@ -167,9 +198,12 @@ class Binding {
     if(link){owner=plan.entry;next=link;link=0;}
    }else require(!last&&site->kind==SiteKind::branch&&!site->target,"unsupported exact transfer");
   }
+  require(!terminal||route.back().pc==terminal,"prefix stop");
   lend(s);
+  s.terminal_store_=terminal;s.terminal_link_=lr;
   s.route_=std::move(route);preflight.ok=true;
  }
+ public:
  void invoke(Scope&scope,uint32_t entry){
   Scope::Attempt attempt(scope);
   require(image_.admitted()&&scope.belongs_to(module_,space_)&&entry==image_.plan().entry

@@ -1,5 +1,12 @@
 # Apple Silicon synthetic trace integrity
 
+**PLAY-01 HOST VERIFIED, TITLE BLOCKED.** [First execution path](docs/research/title-compatibility-critical-path.md#play-01-first-execution-path)
+uses static lowering into the existing checked SDK context. The authored
+19-step route ends at a store without a fictional root return. Next bind
+entry context and both destination owners independently before admission.
+Run the production SDK fence with the pinned include tree. T550 HARDWARE
+PENDING. Original execution NO-GO.
+
 **T611–T640 VERIFIED SUBSET.** [Bounded zlib frames](docs/research/title-compatibility-critical-path.md#t611t640-bounded-zlib-frames)
 passed local replay on two compact archive records. Prefer FrameWindow
 for sequential raw and compressed reads. Release each handle before

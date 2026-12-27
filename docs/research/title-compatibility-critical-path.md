@@ -700,3 +700,58 @@ leases after each release. ASan and UBSan ran with leak detection disabled.
 A separate synthetic comparison against zlib matched 64 streams and two
 equivalent mutations and rejected 1022 invalid mutations. Stored identity
 is still required. Hardware pending. Original execution NO-GO.
+
+## PLAY-01 first execution path
+
+Choose ahead-of-time PPC lowering to native C++ with checked Space and
+the production SDK context. This keeps executable code in the ARM64 binary.
+Dynamic translation would require a qualified executable code cache, JIT
+permissions and invalidation on Horizon. A hybrid interpreter could later
+cover a measured gap but would add a second exception and state boundary.
+Neither solves missing entry authority. Keep Edge as a separate comparison
+tool and reuse the pinned ReXGlue context and existing runtime adapters.
+See [reuse limits](../../THIRD_PARTY_NOTICES.md) and [Horizon constraints](switch-horizon-feasibility.md).
+Retain notices for BSD SDK and MIT SIMDe components. The desktop runtime,
+game code, SDK sources and private generated output are outside this change.
+Heap availability, guest aliases, GPU coherence and JIT support remain
+unproven on device. Do not assume a contiguous guest address mirror.
+
+The [static prefix](../../runtime/horizon/ppc_prefix.h) has a hard ceiling
+of 19 steps, one relative linked call and one matched helper return. It
+compiles only the selected mflr, mr, addi/li, addis/lis, nop, bl, blr,
+std, stw and stwu forms. Every mapped BE word, site owner, width, call
+target, SP update and route position is checked before dispatch. The
+existing exact view and payload checks still apply before each store.
+The compiled root ends on the last fixed STW. Its LR retains the helper
+link. Legacy exact routes still require the root return. No arbitrary
+native callback can be selected by the prefix binder. This assumes trusted
+compiled functions and an exclusive context. A late refusal can leave
+earlier writes in the isolated image, which must be discarded.
+
+The [SDK fence](../../tests/native-image-binding/fence.cpp) uses an authored
+two-range program, high guest addresses, six stack writes and two fixed
+writes. Eleven trials include stale plan shapes, wrong source bytes, stop,
+payload and ordering failures. Separately, two verified compressed resource
+body lengths passed through the authored register input and produced the
+expected framed sizes. The title consumer is unknown. A data-only comparison
+of the retained 19 instruction hashes, forms and successors found no missing
+opcode class on that normal slice. No original word was lowered or executed.
+This does not prove title register values, memory effects or exceptions.
+
+First entry still requires the source/owner binding, live stack and register
+provenance, PCR/TLS and variable-provider state, exact write authority for
+both words and observer/exception closure described above. No normal import
+call occurs in this slice. Later VMX, reservation/atomic and unwind needs
+remain unqualified. The next initializer, module lookup and header consumer
+must establish actual ordering before choosing thread, virtual memory,
+file/completion, XAM and display services. The inventory of 261 functions
+and 13 variables is not a missing-call count. First-frame evidence needs
+a title command stream, Vd initialization and swap, shader translation,
+fetch layouts, texture tiling, render state and render-target resolve.
+A synthetic display or resource read cannot establish this.
+
+For T550 use the existing verified ZIP. Merge its switch directory onto
+the card manually, launch Brutal NX T550 File Probe in hbmenu and capture
+the full revision and result screen. Expect four verified chunks, three
+refusals, no live handles, allocations or leases and PASS=1 FAIL=0.
+Confirm PLUS exits normally. ROMFS only. Hardware pending.

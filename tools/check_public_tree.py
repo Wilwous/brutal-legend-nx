@@ -239,6 +239,7 @@ EXACT = {
     'tests/native-image-horizon/inspect_nro.py',
 
     'runtime/horizon/native_image_binding.h',
+    'runtime/horizon/ppc_prefix.h',
     'tests/native-image-binding/probe.h',
     'tests/native-image-binding/probe.cpp',
     'tests/native-image-binding/host.cpp',

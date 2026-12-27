@@ -23,6 +23,95 @@ Case scenario;
 constexpr uint32_t dest=root+4096+64;
 h::Space* memory{};
 h::Space::Handle data_handle{};
+// Independent PPC input. r3 supplies a verified body size. Compute the
+// framed size and a second constant, then stop directly at the final STW.
+constexpr std::array<uint32_t,19> play_words{
+  0x7d4802a6,0x39230004,0x48000079,0x9141ffd0, // mflr, addi, bl, stw
+  0x9421ff80,0x3d609400,0x396b1048,0x7d284b78, // stwu, lis, addi, mr
+  0x60000000,0x38e0ffff,0x38e7002b,0x60000000, // nop, li, addi, nop
+  0x910bfff8,0x90ebfffc,                       // two BE32 publications
+  0xfa81fff8,0xfaa1fff0,0xfac1ffe8,0xfae1ffe0, // helper saves r20-r23
+  0x4e800020};
+using Play=h::PpcPrefix<0x94000000,14,play_words>;
+enum class Trial {normal,word,order,width,shorter,legacy,stop,payload,update,wrong_register,overflow};
+void play(uint32_t body,Trial trial){
+  using K=h::SiteKind;using E=h::ExactStep;using B=E::Base;
+  h::Space space;h::ModuleLife module(7);h::Slots slots;auto token=slots.allocate();
+  constexpr uint32_t root=0x94000000,sub=root+128,end=root+160,dest=root+4160;
+  std::array<uint8_t,148> source{};
+  for(size_t i=0;i<play_words.size();++i)
+    for(unsigned j=0;j<4;++j)source[(i<14?4*i:128+4*(i-14))+j]=uint8_t(play_words[i]>>(24-8*j));
+  if(trial==Trial::word)source[7]^=1;
+  auto digest=n::digest(source);
+  n::Plan plan;
+  plan.provenance=n::Provenance::original_synthetic;
+  plan.module=7;plan.lifetime=1;plan.base=root;plan.entry=root;
+  plan.limit=root+8192;plan.tls_address=root+4096;plan.tls_total_size=32;plan.tls_slots=64;
+  plan.source=plan.code=plan.sdk=plan.runtime=digest;
+  plan.regions={{1,root,4096,0,148,3948,4096,n::Rights::read_execute,n::Init::file_then_authored_zero,true,true},
+                {2,root+4096,4096,0,0,4096,4096,n::Rights::read_write,n::Init::file_then_authored_zero,true,true}};
+  h::Function functions[]={{root,Play::entry,"play",true},{sub,Play::helper,"save",true}};
+  n::Boundary bounds[]={{root,56},{sub,20}};
+  h::Site sites[]={{root,root,K::branch,0,0},{root+4,root,K::branch,0,0},
+    {root+8,root,K::direct,0,sub},{root+12,root,K::write,4,0},{root+16,root,K::write,4,0},
+    {root+20,root,K::branch,0,0},{root+24,root,K::branch,0,0},{root+28,root,K::branch,0,0},
+    {root+32,root,K::branch,0,0},{root+36,root,K::branch,0,0},{root+40,root,K::branch,0,0},
+    {root+44,root,K::branch,0,0},{root+48,root,K::write,4,0},{root+52,root,K::write,4,0},
+    {sub,sub,K::write,8,0},{sub+4,sub,K::write,8,0},{sub+8,sub,K::write,8,0},
+    {sub+12,sub,K::write,8,0},{sub+16,sub,K::ret,0,0}};
+  if(trial==Trial::width)sites[13].width=8;
+  uint32_t roots[]={root};h::ControlPlan route{sites,roots,end};
+  n::CodeIdentity id{digest,digest,digest,digest,digest,n::contract_identity(bounds,route),
+                     n::identity(plan),root,plan.tls_address};
+  {
+    n::Image image(space,plan,source,id.plan);
+    n::Binding binding(image,space,module,id,id,functions,bounds,route,functions,n::ImportPolicy::no_function_imports);
+    h::GuestThread guest(space,module,slots,token);
+    auto& c=guest.context;auto sp=uint32_t(c.r1.u64);c.lr=end;
+    c.r3.u64=body+(trial==Trial::wrong_register);
+    c.r20.u64=0x100000002ull;c.r21.u64=3;c.r22.u64=4;c.r23.u64=5;
+    space.write(sp-128,std::array<std::byte,128>{});
+    auto save=[&](uint32_t pc,int delta,uint32_t width,uint64_t value){
+      return E{pc,B::current_sp,delta,space.view(sp+delta,width,h::Access::write),value};
+    };
+    E steps[]={{root},{root+4},{root+8},save(sub,-8,8,0x100000002ull),save(sub+4,-16,8,3),
+      save(sub+8,-24,8,4),save(sub+12,-32,8,5),{sub+16},save(root+12,-48,4,end),
+      save(root+16,-128,4,sp),{root+20},{root+24},{root+28},{root+32},{root+36},{root+40},{root+44},
+      {root+48,B::fixed,dest,space.view(dest,4,h::Access::write),uint32_t(body+4)},
+      {root+52,B::fixed,dest+4,space.view(dest+4,4,h::Access::write),42}};
+    steps[9].update_sp=trial!=Trial::update;
+    if(trial==Trial::order)std::swap(steps[3],steps[4]);
+    if(trial==Trial::payload)steps[18].value=43;
+    if(trial==Trial::overflow)steps[18].offset=0x100000000ll;
+    brutal::synthetic::CooperativeStop stop;
+    if(trial==Trial::stop)stop.request();
+    h::Scope scope(guest,functions,7,&stop,{},&route);
+    bool bound=false,rejected=false,stopped=false;
+    try{
+      if(trial==Trial::legacy)binding.lend_exact(scope,sp,steps);
+      else binding.lend_prefix(scope,sp,std::span(steps).first(trial==Trial::shorter?18:19),Play{});
+      bound=true;binding.invoke(scope,root);
+    }catch(const h::Error&){rejected=true;}
+    catch(const h::Scope::Stopped& signal){stopped=signal.owner==&scope;}
+    const bool ok=trial==Trial::normal,first=ok||trial==Trial::payload;
+    const bool stack=first||trial==Trial::wrong_register;
+    check(bound==(stack||trial==Trial::stop)&&stopped==(trial==Trial::stop)&&rejected==(!ok&&!stopped),"prefix decision");
+    check(scope.route_complete()==ok&&scope.completed_steps()==(ok?19:first?18:stack?17:0),"prefix cutoff");
+    check(scope.calls==(stack?2:0)&&scope.writes==(stack?6u+first+ok:0u)&&!scope.reads,"prefix operations");
+    check(space.load<uint32_t>(dest)==(first?body+4:0)&&space.load<uint32_t>(dest+4)==(ok?42:0),"prefix output");
+    check(!space.load<uint32_t>(dest-4)&&!space.load<uint32_t>(dest+8),"prefix neighbours");
+    check(c.r1.u64==(stack?sp-128:sp)&&c.lr==(stack?root+12:end),"prefix ABI");
+    if(stack){
+      check(space.load<uint64_t>(sp-8)==0x100000002ull&&space.load<uint64_t>(sp-16)==3&&
+            space.load<uint64_t>(sp-24)==4&&space.load<uint64_t>(sp-32)==5,"prefix saves");
+      check(space.load<uint32_t>(sp-48)==end&&space.load<uint32_t>(sp-128)==sp,"prefix backchain");
+      check(c.r7.u64==42&&c.r10.u64==end&&c.r11.u64==0xffffffff94001048ull,"prefix registers");
+    }
+    check(refuses([&]{scope.invoke(root);}),"prefix single use");
+  }
+  slots.release(token);
+  check(module.close()&&!space.live()&&!space.leases(),"prefix retirement");
+}
 unsigned sp_case{};
 void sp_helper(PPCContext& ctx,uint8_t*){
   if(sp_case==7)ctx.lr+=4;
@@ -141,6 +230,10 @@ void entry(PPCContext& ctx,uint8_t*){
 }
 }
 int main(){
+  for(auto trial:{Trial::normal,Trial::word,Trial::order,Trial::width,Trial::shorter,Trial::legacy,
+                  Trial::stop,Trial::payload,Trial::update,Trial::wrong_register,Trial::overflow})
+    play(123,trial);
+  std::puts("PLAY-01 trials=11");
   h::Space space;
   h::ModuleLife module(7);
   h::Slots slots;

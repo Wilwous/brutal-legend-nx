@@ -36,6 +36,7 @@ class Scope {
   uint32_t host_csr_{PPCFPSCRRegister::Platform::getcsr()};
   std::vector<ExactStep> route_;
   size_t cursor_{};bool aborted_{},finished_{};
+  uint32_t terminal_store_{},terminal_link_{};
   uint32_t entry_sp_{},expected_sp_{};
   bool exact()const{return !route_.empty();}
   static void demand(bool ok){if(!ok)throw Error(Fault::unsupported,"exact route mismatch");}
@@ -100,13 +101,19 @@ class Scope {
     if(exact()&&!active_.empty())++cursor_;
     returns_.push_back(expected);active_.push_back(f.address);if(indirect)guest_.context.last_indirect_target=f.address;++calls;diagnostic::emit(f.name.starts_with("__imp__")?diagnostic::Kind::import_admitted:diagnostic::Kind::function_enter,f.address);
     try{f.implementation(guest_.context,nullptr);
-      if(exact()){
+      if(terminal_store_&&active_.size()==1){
+        // Only the statically bounded root ends on a store. A helper still
+        // owes a matched return. The guest LR remains the helper link.
+        demand(!aborted_&&!pending_&&cursor_==route_.size()&&
+               route_.back().pc==terminal_store_&&guest_.context.lr==terminal_link_);
+        verify_live();window.finish();finished_=true;
+      }else if(exact()){
         demand(!aborted_&&pending_&&pending_->kind==SiteKind::ret&&guest_.context.lr==expected);
         verify_live();checkpoint(pending_->pc);
         demand(active_.size()==1?cursor_+1==route_.size():cursor_+1<route_.size());
         window.finish();pending_=nullptr;++cursor_;finished_=cursor_==route_.size();
       }
-      if(pending_||guest_.context.lr!=expected)throw Error(Fault::unsupported,"return target admission");
+      if(pending_||(!(terminal_store_&&finished_)&&guest_.context.lr!=expected))throw Error(Fault::unsupported,"return target admission");
     }catch(...){pending_=nullptr;returns_.pop_back();active_.pop_back();throw;}
     diagnostic::emit(diagnostic::Kind::function_exit,f.address);returns_.pop_back();active_.pop_back();
   }
@@ -162,6 +169,7 @@ class Scope {
     if(observer_){observer_(address);checkpoint(address);}
   }
  public:
+  bool prefix_active()const{return terminal_store_&&exact()&&!aborted_&&!finished_&&!active_.empty();}
   size_t completed_steps()const{return cursor_;}
   bool route_complete()const{return finished_&&!aborted_;}
   void point(uint32_t pc){
