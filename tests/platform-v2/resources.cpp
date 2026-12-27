@@ -24,6 +24,89 @@ void zero(r::Stream&s,Space&space,r::Service&source){check(s.live()==0&&s.bytes(
 }
 int main(){try{
  Temp temp;std::vector<uint8_t> data(9001);for(size_t i=0;i<data.size();++i)data[i]=uint8_t(i*13+(i>>8));std::vector<uint8_t> small{4,9,16,25,36};
+ // One outstanding result. A new owner invalidates all old handles.
+ {
+  PackedFixture f;
+  auto receipt=f.compressed();
+  std::atomic_bool stop{false};
+  auto empty=[]{
+    check(Space::totals()==std::pair<size_t,size_t>{0,0});
+  };
+  auto prepare=[&](const FrameFixture& pair){
+    put(temp.path/"pair.~h",pair.header);put(temp.path/"pair.~p",pair.payload);
+  };
+  prepare(f);
+  {
+    r::Service disk(temp.path.string(),f.files());
+    r::FrameWindow window(disk);
+    auto reject=[&](auto bad,Fault why){
+      no([&]{window.load(bad,stop);},why);
+      check(!window.live()&&!disk.live());empty();
+    };
+    stop=true;reject(receipt,Fault::stale);stop=false;
+    auto bad=receipt;bad.decoded[0]^=1;reject(bad,Fault::argument);
+    bad=receipt;bad.stored.frame[0]^=1;reject(bad,Fault::argument);
+    bad=receipt;bad.logical=16385;reject(bad,Fault::bounds);
+    bad.logical=UINT32_MAX;reject(bad,Fault::bounds);
+    bad=receipt;bad.stored.offset=UINT64_MAX;reject(bad,Fault::bounds);
+    no([&]{window.load(receipt.stored);},Fault::unsupported);
+    Space::Handle prior{};
+    for(unsigned i=0;i<256;++i){
+      auto h=window.load(receipt,stop);
+      check(h.size==f.plain.size()&&window.live()&&!disk.live());
+      check(Space::totals()==std::pair<size_t,size_t>{1,0});
+      if(!i){
+        auto output=window.read(h,0,h.size);
+        check(std::equal(output.begin(),output.end(),std::as_bytes(std::span(f.plain)).begin()));
+        compared+=h.size;
+        no([&]{window.load(receipt,stop);},Fault::ownership);
+        no([&]{window.read(h,h.size-1,2);},Fault::bounds);
+        no([&]{window.read(h,UINT32_MAX,1);},Fault::bounds);
+        auto forged=h;forged.size++;
+        no([&]{window.release(forged);},Fault::ownership);
+      }else{
+        check(prior.owner!=h.owner&&prior.address==h.address);
+        no([&]{window.read(prior,0,1);},Fault::ownership);
+        no([&]{window.release(prior);},Fault::ownership);
+      }
+      check(window.read(h,h.size-1,1)[0]==std::byte{0});
+      window.release(h);prior=h;empty();
+    }
+    no([&]{window.read(prior,0,1);},Fault::stale);
+    disk.shutdown();check(!disk.file_stats().open_files);
+  }
+  FrameFixture raw(true);prepare(raw);
+  {
+    r::Service disk(temp.path.string(),raw.files());
+    r::FrameWindow window(disk);
+    for(unsigned i=0;i<256;++i){
+      auto h=window.load(raw.receipt());
+      check(h.size==raw.length);window.release(h);empty();
+    }
+  }
+  auto input=std::as_bytes(std::span(f.encoded));
+  auto decode=[&](std::span<const std::byte> bytes,uint32_t n){
+    return r::detail::FrameInflate::decode(bytes,n,stop);
+  };
+  for(size_t n=0;n<input.size();++n)
+    no([&]{decode(input.first(n),receipt.logical);},n<8?Fault::bounds:Fault::argument);
+  for(unsigned n:{receipt.logical-1,receipt.logical+1})
+    no([&]{decode(input,n);},Fault::argument);
+  no([&]{decode(input,16385);},Fault::bounds);
+  stop=true;no([&]{decode(input,receipt.logical);},Fault::stale);stop=false;
+  std::vector<std::byte> extra(input.begin(),input.end());
+  extra.insert(extra.end()-4,std::byte{0});
+  no([&]{decode(extra,receipt.logical);},Fault::argument);
+  for(unsigned i:{0u,2u,4u,85u}){
+    auto broken=f;broken.payload[f.offset+i]^=1;prepare(broken);
+    auto pinned=receipt;
+    pinned.stored.frame=native_image::digest(std::span(broken.payload).subspan(f.offset,f.encoded.size()));
+    r::Service disk(temp.path.string(),broken.files());
+    r::FrameWindow window(disk);
+    no([&]{window.load(pinned,stop);},Fault::argument);
+    check(!window.live()&&!disk.live());empty();
+  }
+ }
  // The original receipt stays fixed for on-disk corruption controls.
  for(bool compact:{false,true}){
   FrameFixture good(compact);

@@ -665,3 +665,38 @@ A candidate transformed-frame size relation matched just three of 25
 sampled records. No independently verified texture dimensions, mip layout,
 stored-to-logical conversion or codec. Title textures remain UNKNOWN.
 T550 hardware pending. Original execution NO-GO.
+
+## T611–T640 bounded zlib frames
+
+Two compact records from separate archives have matching physical and
+logical boundaries. The selected record's second word divided by two
+gives stored bytes. The first divided by 512 gives output bytes. The
+next aligned start bounds the input independently. A structural walk
+of the final dynamic DEFLATE block checked code trees, backward distances,
+end position and output count without expanding the data. A bounded zlib
+reference then confirmed exact consumption, output length, stream end
+and Adler-32. The C++ replay matched both reference output digests.
+Stored to logical sizes were 410 to 4215 and 387 to 4384 bytes. Both
+outputs contain a big-endian body count excluding itself, a text frame
+and a terminal NUL. Neither repeats its full manifest name. These are
+record-to-byte bindings, with no independent claim about game semantics.
+
+The [decoder](../../runtime/horizon/dfpf_inflate.h) accepts only the observed
+RFC 1950 wrapper and one final RFC 1951 dynamic block with complete trees.
+The [frame window](../../runtime/horizon/dfpf_frame.h) requires compact
+metadata, a zero auxiliary selector, independently pinned header, record,
+stored and decoded digests, at most 4096 stored and 16384 logical bytes.
+It verifies the complete stored chunk in scratch space, decodes privately,
+checks output identity and framing, then publishes a sealed handle.
+Cancellation is cooperative at operation boundaries and between symbols.
+No general zlib support, codec inference from magic, or texture qualification.
+
+One serialized window admits one live result. Reads return copies. Release
+destroys that Space, and the next owner rejects old handles even when the
+address repeats. Callers using the earlier direct Stream API still need
+to budget monotonic pages. The host regression alternates test phases of
+256 compressed and 256 raw loads with zero outstanding allocations and
+leases after each release. ASan and UBSan ran with leak detection disabled.
+A separate synthetic comparison against zlib matched 64 streams and two
+equivalent mutations and rejected 1022 invalid mutations. Stored identity
+is still required. Hardware pending. Original execution NO-GO.

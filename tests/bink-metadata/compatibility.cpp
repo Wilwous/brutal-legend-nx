@@ -26,6 +26,20 @@ static void reject(h::Fault fault,auto f) {
 int main(int argc,char** argv){
   // Optional synthetic-only link probe keeps the real ROMFS/seek path in the
   // compatibility ELF. No packaged fixture or target execution is implied.
+  if(argc==2&&std::string_view(argv[1])=="--packed-probe"){
+#ifdef __SWITCH__
+    PackedFixture fixture;
+    h::resources::Service service("romfs:/resources",fixture.files());
+    h::resources::FrameWindow window(service);
+    std::atomic_bool stop{false};
+    auto h=window.load(fixture.compressed(),stop);
+    auto bytes=window.read(h,0,4);
+    window.release(h);service.shutdown();
+    return bytes.size()!=4||service.file_stats().open_files!=0;
+#else
+    return 2;
+#endif
+  }
   if(argc==2&&std::string_view(argv[1])=="--frame-probe"){
 #ifdef __SWITCH__
     FrameFixture fixture(true);

@@ -909,5 +909,13 @@
     "compressed_length": "UNKNOWN",
     "title_texture": "UNKNOWN",
     "entry": "BLOCKED"
+  },
+  "t611_t640": {
+    "compact_zlib_single_dynamic_block": "VERIFIED_HOST",
+    "transformed_records": 2,
+    "sequential_frame_window": "VERIFIED_HOST",
+    "general_dfpf_mapping": "UNKNOWN",
+    "title_texture": "UNKNOWN",
+    "entry": "BLOCKED"
   }
 }

@@ -62,6 +62,7 @@ EXACT = {
     'runtime/horizon/archive_index.h',
     'runtime/horizon/dds_texture.h',
     'runtime/horizon/dfpf_frame.h',
+    'runtime/horizon/dfpf_inflate.h',
     'tests/filesystem-probe/Makefile',
     'tests/filesystem-probe/ci.sh',
     'tests/filesystem-probe/fixture.py',

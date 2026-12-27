@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Wilwous
 #pragma once
 #include "archive_index.h"
+#include "dfpf_inflate.h"
 
 namespace brutal::horizon::resources {
 // Narrow, independently receipted, length-prefixed text frames only.
@@ -17,7 +18,9 @@ class DfpfFrame {
     uint32_t length;
     Digest header88,record16,frame;
   };
+  struct Compressed { Receipt stored;uint32_t logical;Digest decoded; };
  private:
+  friend class FrameWindow;
   static void need(bool ok,Fault fault=Fault::argument){
     if(!ok)throw Error(fault,"DFPF frame contract");
   }
@@ -36,8 +39,7 @@ class DfpfFrame {
       return s.space_.read(h.address,h.size);
     }catch(...){s.cancel(t);throw;}
   }
- public:
-  static Space::Handle read(Stream& s,const Receipt& r){
+  static Stream::Token begin(Stream& s,const Receipt& r,uint32_t logical,bool compressed){
     need(!r.stem.empty()&&r.stem.size()<=237&&r.name.size()>=8&&r.name.size()<=240);
     need(r.name.find('/')!=std::string::npos&&r.name.find('\0')==std::string::npos);
     need(r.length>=8&&r.length<=4096&&r.offset<=r.payload_size&&
@@ -70,8 +72,11 @@ class DfpfFrame {
     const uint64_t ordinal=r.ordinal;
     auto row=metadata(u(60)+16*ordinal,16,r.record16);
     const auto tag=be(row,12)&2047;
-    need(tag==2||tag==0x82||tag==0x172,Fault::unsupported);
-    need(be(row,0)==r.length*512&&be(row,4)==r.length*2&&
+    if(compressed){
+      need(alignment==4&&(tag==0x14||tag==0x24),Fault::unsupported);
+      need(logical>r.length&&logical<=detail::FrameInflate::max_output,Fault::bounds);
+    }else need(tag==2||tag==0x82||tag==0x172,Fault::unsupported);
+    need(be(row,0)==logical*512&&be(row,4)==r.length*2&&
          (be(row,8)&7)==1&&(be(row,8)>>3)==r.offset);
     const uint64_t name=be(row,12)>>11;
     need(name>0&&name+r.name.size()<u(28),Fault::bounds);
@@ -82,7 +87,11 @@ class DfpfFrame {
     metadata(u(68)+2*ordinal,2,native_image::digest(std::array<uint8_t,2>{}));
     ArchiveIndex index(s,{{1,path+".~p",r.payload_size}},
                        {{1,1,r.offset,r.length,{{0,r.length,r.frame}}}});
-    auto t=index.begin_at(1,0,r.length).token;
+    return index.begin_at(1,0,r.length).token;
+  }
+ public:
+  static Space::Handle read(Stream& s,const Receipt& r){
+    auto t=begin(s,r,r.length,false);
     auto bytes=inspect(s,t);
     try{
       std::string_view body(reinterpret_cast<const char*>(bytes.data()+4),bytes.size()-4);
@@ -92,6 +101,71 @@ class DfpfFrame {
       need(body.find(key+";")!=body.npos||body.find(key+"_")!=body.npos);
       return s.take(t);
     }catch(...){s.cancel(t);throw;}
+  }
+};
+
+// Serialized single-result window. Service outlives the window. No borrowed
+// address or raw Space escapes. Each operation gets a distinct Space owner,
+// so even an identical address and allocation id cannot revive an old handle.
+class FrameWindow {
+  Service& service_;
+  std::unique_ptr<Space> result_;
+  static void poll(const std::atomic_bool& stop){
+    if(stop.load())throw Error(Fault::stale,"frame cancelled");
+  }
+  void available()const{
+    if(result_)throw Error(Fault::ownership,"release the current frame first");
+  }
+  Space& current()const{
+    if(!result_)throw Error(Fault::stale,"no active frame");
+    return *result_;
+  }
+ public:
+  explicit FrameWindow(Service& service):service_(service){}
+  FrameWindow(const FrameWindow&)=delete;
+  FrameWindow& operator=(const FrameWindow&)=delete;
+  bool live()const{return bool(result_);}
+  Space::Handle load(const DfpfFrame::Receipt& receipt){
+    available();
+    auto space=std::make_unique<Space>(4096);
+    Stream reader(service_,*space,4096);
+    auto h=DfpfFrame::read(reader,receipt);
+    result_=std::move(space);
+    return h;
+  }
+  Space::Handle load(const DfpfFrame::Compressed& r,const std::atomic_bool& stop){
+    available();poll(stop);
+    if(r.decoded==Digest{})throw Error(Fault::argument,"missing decoded frame identity");
+    Space scratch(4096);
+    Stream reader(service_,scratch,4096);
+    auto token=DfpfFrame::begin(reader,r.stored,r.logical,true);
+    auto input=DfpfFrame::inspect(reader,token);
+    reader.cancel(token);
+    auto out=detail::FrameInflate::decode(input,r.logical,stop);
+    auto bytes=std::as_bytes(std::span(out));
+    if(native_image::digest(out)!=r.decoded||DfpfFrame::be(bytes,0)!=out.size()-4||
+       out[4]!='1'||out[out.size()-2]!='}'||out.back()!=0||
+       std::find(out.begin()+4,out.end()-1,0)!=out.end()-1||
+       std::find(out.begin()+4,out.end()-1,'{')==out.end()-1)
+      throw Error(Fault::argument,"decoded frame verification");
+    poll(stop);
+    auto space=std::make_unique<Space>(detail::FrameInflate::max_output);
+    auto h=space->allocate(r.logical);
+    space->write(h.address,bytes);
+    space->seal_read_only(h);
+    poll(stop);
+    result_=std::move(space);
+    return h;
+  }
+  std::vector<std::byte> read(Space::Handle h,uint32_t offset,uint32_t count)const{
+    if(!count||offset>=h.size||count>h.size-offset)throw Error(Fault::bounds,"frame slice");
+    auto& space=current();
+    space.validate_owned_window(h,h.address+offset,count,Access::read);
+    return space.read(h.address+offset,count);
+  }
+  void release(Space::Handle h){
+    current().release(h);
+    result_.reset();
   }
 };
 }

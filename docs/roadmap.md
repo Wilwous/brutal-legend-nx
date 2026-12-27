@@ -1,5 +1,10 @@
 # Research roadmap — title readiness evidence
 
+**T611–T640 VERIFIED SUBSET.** [Bounded zlib frames](research/title-compatibility-critical-path.md#t611t640-bounded-zlib-frames)
+and single-result lifetime passed host checks. Next test an independently
+identified named resource against the compact zlib profile. Keep other
+transforms separate until their framing is known. Original execution NO-GO.
+
 **T581–T610 PARTIAL.** [Seven DFPF frame bindings](research/title-compatibility-critical-path.md#t581t610-physical-frame-binding)
 passed host replay. Next establish an independent end boundary and
 logical size for one transformed entry before admitting a second profile.

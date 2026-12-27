@@ -1,5 +1,11 @@
 # Apple Silicon synthetic trace integrity
 
+**T611–T640 VERIFIED SUBSET.** [Bounded zlib frames](docs/research/title-compatibility-critical-path.md#t611t640-bounded-zlib-frames)
+passed local replay on two compact archive records. Prefer FrameWindow
+for sequential raw and compressed reads. Release each handle before
+the next load. Other transforms and original textures remain UNKNOWN.
+T550 HARDWARE PENDING. Original execution NO-GO.
+
 **T581–T610 PARTIAL.** [Physical frame binding](docs/research/title-compatibility-critical-path.md#t581t610-physical-frame-binding)
 verified seven short text frames on the local host across both DFPF
 variants. Use only separately receipted entries. General payload layout,
