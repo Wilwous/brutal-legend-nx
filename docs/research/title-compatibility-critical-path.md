@@ -792,3 +792,40 @@ a supplied sequence, without proving independent observer confinement.
 A mismatched input register now refuses before any save. A late computed
 payload mismatch still retains earlier writes in the isolated fixture.
 Discard that image. No rollback or title admission is implied.
+
+## PLAY-03 entry stack replay
+
+The title header independently confirms a 256 KiB stack request. The
+selected ReXGlue path (f5337cdc with local runtime changes) is
+Runtime::LoadXexImage → UserModule header cache → KernelState::PrepareModuleLaunch
+→ suspended main XThread with the module entry and no trampoline.
+Create allocates the stack, TLS and PCR, then ThreadState seeds r1 with
+the exclusive high bound and r13 with the PCR. After binding, thread
+notification and APC delivery precede direct dispatch. The separate
+dispatcher call-frame adjustment does not occur on that direct path.
+Edge can prepare a suspended thread too, but its module notifications
+and CPU call path cannot independently attest this direct handoff.
+
+Two local SDK builds agreed when exercised with Memory, the stack heap
+and ThreadState alone. Both use a bottom-up search with 64 KiB pages.
+The local scalar initialization change leaves the r1 and r13 assignments
+intact. With a free first slot, the [GuestThread](../../runtime/horizon/guest.h)
+opt-in replay matches both bounds, 16-byte aligned SP, RW stack fill and
+inaccessible guard pages. It reserves both guards and rejects a collision
+instead of predicting later slots. All six static stores fit, covering
+40 disjoint bytes. Neither fixed image word intersects this allocation.
+No original instruction was run.
+
+The [fixture](../../tests/native-image-binding/fence.cpp) uses an independent
+size and authored stores. PrefixAuthority now checks SP and the saved
+creation view even if a caller regenerated consistent grants after moving
+SP or recommitting the stack. Execution pins the allocations, including
+the guards, until scope exit. Cleanup retires them. Ordinary fixture
+headroom and all SP transition checks remain in force.
+
+Only the replay owns this mapping. Its thread ID, module lease, PCR, TLS
+and register defaults are synthetic. The original owner count remains
+zero of eight. Establish the module's actual preceding heap reservations,
+TLS layout and any pre-dispatch effects before transferring this result.
+The two image words still need live RW ownership, initial bytes, generation
+and observer ordering. No title admission or hardware result follows.

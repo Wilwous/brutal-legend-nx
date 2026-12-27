@@ -1,5 +1,11 @@
 # Apple Silicon synthetic trace integrity
 
+**PLAY-03 PARTIAL.** [Entry stack replay](docs/research/title-compatibility-critical-path.md#play-03-entry-stack-replay)
+matched the SDK allocator and ThreadState on an empty stack range. Six
+stores fit. Next establish actual module-bound allocation order and
+pre-dispatch state across TLS, PCR and APC setup. Title authority remains
+blocked for all eight stores. Original execution NO-GO. T550 HARDWARE PENDING.
+
 **PLAY-02 PARTIAL.** [Entry authority](docs/research/title-compatibility-critical-path.md#play-02-entry-authority)
 is mandatory for the synthetic static prefix. The immediate missing title
 evidence is an independent entry-thread record tying incoming r1 to a live

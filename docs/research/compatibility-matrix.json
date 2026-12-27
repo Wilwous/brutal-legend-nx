@@ -935,5 +935,14 @@
     "independent_observer_order": "BLOCKED",
     "original_instructions_executed": 0,
     "entry": "BLOCKED"
+  },
+  "play_03": {
+    "entry_thread": "PARTIAL",
+    "empty_range_stack_replay": "VERIFIED_HOST",
+    "stack_stores_in_replayed_range": 6,
+    "original_owners_proven": 0,
+    "original_write_authority": "BLOCKED",
+    "original_instructions_executed": 0,
+    "entry": "BLOCKED"
   }
 }

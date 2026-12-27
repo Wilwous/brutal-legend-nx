@@ -33,7 +33,10 @@ class GuestThread {
   diagnostic::Trace* trace_{};
   std::unique_ptr<ModuleLife::Lease> module_lease_;std::unique_ptr<Slots::Pin> slot_lease_;
   std::vector<Space::Handle> allocations_;
-  std::optional<Space::View> initialized_pcr_,initialized_tls_;
+  std::optional<Space::View> initialized_pcr_,initialized_tls_,initialized_stack_;
+  uint32_t initial_sp_{};
+  const bool rex_stack_;
+  size_t allocation_count()const{return rex_stack_?5:3;}
   bool closed_{},active_{},native_pending_{};
   std::mutex mutex_;
  public:
@@ -43,23 +46,39 @@ class GuestThread {
   Space::Handle stack{},pcr{},tls{};
   static constexpr uint32_t static_tls_size=32;
   GuestThread(Space& space,ModuleLife& module,Slots& slots,Slots::Token slot,uint32_t seed=7,
-              std::span<const std::byte> initial={},diagnostic::Trace* trace=diagnostic::current_trace()):space_(space),module_(module),slots_(slots),slot_(slot),trace_(trace),module_lease_(std::make_unique<ModuleLife::Lease>(module)),slot_lease_(std::make_unique<Slots::Pin>(slots,slot)){
+              std::span<const std::byte> initial={},diagnostic::Trace* trace=diagnostic::current_trace(),
+              std::optional<uint32_t> rex_module_stack=std::nullopt):space_(space),module_(module),slots_(slots),slot_(slot),trace_(trace),module_lease_(std::make_unique<ModuleLife::Lease>(module)),slot_lease_(std::make_unique<Slots::Pin>(slots,slot)),rex_stack_(rex_module_stack.has_value()){
     static_assert(std::is_trivially_copyable_v<PPCContext>);
     // Aggregate initialization does not guarantee all bytes of every union.
     // Zero the complete representation, then restore the verified SDK MSR default.
     std::memset(static_cast<void*>(&context),0,sizeof(context));context.msr=PPCContext{}.msr;
-    allocations_.reserve(3);slots_.validate(slot_);if(slot_.index!=0)throw Error(Fault::unsupported,"selected generated TLS fixture requires slot zero");if(initial.size()>static_tls_size)throw Error(Fault::argument,"TLS template extent");
+    allocations_.reserve(allocation_count());slots_.validate(slot_);if(slot_.index!=0)throw Error(Fault::unsupported,"selected generated TLS fixture requires slot zero");if(initial.size()>static_tls_size)throw Error(Fault::argument,"TLS template extent");
     try{
-      stack=space_.allocate(16*1024);allocations_.push_back(stack);
+      // ReXGlue XThread::AllocateStack, restricted to an empty first slot.
+      // Reserve both guards without committing them. Never relocate on collision.
+      constexpr uint32_t base=0x70000000,page=64*1024;
+      if(rex_stack_){
+        auto size=(uint64_t(std::max(*rex_module_stack,16u*1024))+page-1)&~uint64_t(page-1);
+        if(base+size+2*page>0x7f000000)throw Error(Fault::bounds,"entry stack exceeds SDK range");
+        stack=space_.allocate(uint32_t(size),base+page);
+      }else stack=space_.allocate(16*1024);
+      allocations_.push_back(stack);
       pcr=space_.allocate(0x2d8);allocations_.push_back(pcr);
       tls=space_.allocate(static_tls_size+64*4);allocations_.push_back(tls);
+      if(rex_stack_){
+        allocations_.push_back(space_.reserve(page,base));
+        allocations_.push_back(space_.reserve(page,stack.address+stack.size));
+        space_.write(stack.address,std::vector<std::byte>(stack.size,std::byte{0xbe}));
+      }
+      initialized_stack_.emplace(space_.view(stack.address,stack.size,Access::write));
       if(!initial.empty())space_.write(tls.address,initial);
       space_.store<uint32_t>(pcr.address,tls.address);space_.store<uint64_t>(pcr.address+0x30,pcr.address);
       space_.store<uint32_t>(tls.address+static_tls_size+slot_.index*4,seed);
       initialized_pcr_.emplace(space_.view(pcr.address,pcr.size,Access::read));
       initialized_tls_.emplace(space_.view(tls.address,tls.size,Access::read));
       diagnostic::emit_for(trace_,diagnostic::Kind::thread_create,module_.instance,identity);
-      context.r1.u64=(stack.address+stack.size-256)&~15u;context.r2.u64=0x82020000;context.r13.u64=pcr.address;
+      initial_sp_=(stack.address+stack.size-(rex_stack_?0:256))&~15u;
+      context.r1.u64=initial_sp_;context.r2.u64=0x82020000;context.r13.u64=pcr.address;
     }catch(...){for(auto h:allocations_)space_.release(h);throw;}
   }
   GuestThread(const GuestThread&)=delete;
@@ -70,6 +89,12 @@ class GuestThread {
   bool belongs_to(const ModuleLife& owner)const{return &module_==&owner;}
   bool uses_slots(const Slots& owner)const{return &slots_==&owner;}
   Space& space(){return space_;}
+  // Called with Execution pins held. A fresh operand view alone would
+  // accept a decommit/recommit between thread creation and Scope.
+  void validate_prefix_stack(uint32_t sp){
+    if(sp!=initial_sp_)throw Error(Fault::ownership,"prefix SP differs from thread initialization");
+    space_.validate_exact(initialized_stack_.value(),stack,stack.address,stack.size,Access::write);
+  }
   void validate_static_tls(std::span<const std::byte> expected){
     std::lock_guard lock(mutex_);auto h=checked_tls();Space::Lease pin(space_,h);
     space_.validate_readable(initialized_tls_.value());
@@ -93,7 +118,7 @@ class GuestThread {
   static bool same(Space::Handle a,Space::Handle b){return a.owner==b.owner&&a.id==b.id&&a.address==b.address&&a.size==b.size;}
   Space::Handle checked_tls(){
     slots_.validate(slot_);
-    if(closed_||allocations_.size()!=3||!same(tls,allocations_[2]))
+    if(closed_||allocations_.size()!=allocation_count()||!same(tls,allocations_[2]))
       throw Error(Fault::ownership,"TLS registration changed");
     return allocations_[2];
   }
@@ -117,15 +142,21 @@ class GuestThread {
     }
     void validate_locked(std::optional<uint32_t> candidate={}){
       auto&t=thread_;t.slots_.validate(t.slot_);
-      if(t.closed_||contract_.thread!=t.identity||contract_.module_instance!=t.module_.instance||t.allocations_.size()!=3)
+      if(t.closed_||contract_.thread!=t.identity||contract_.module_instance!=t.module_.instance||t.allocations_.size()!=t.allocation_count())
         throw Error(Fault::ownership,"stack thread/module/lifetime identity");
       if(!same(t.stack,t.allocations_[0])||!same(t.pcr,t.allocations_[1])||!same(t.tls,t.allocations_[2]))
         throw Error(Fault::ownership,"altered context allocation token");
+      if(t.rex_stack_&&(t.space_.info(t.allocations_[3]).committed||t.space_.info(t.allocations_[4]).committed))
+        throw Error(Fault::ownership,"entry stack guard committed");
       // Recommit can preserve a handle but erase its initialized contents.
       t.space_.validate_readable(t.initialized_pcr_.value());
       t.space_.validate_readable(t.initialized_tls_.value());
       const auto h=t.allocations_[0];const uint64_t high=uint64_t(h.address)+h.size,sp=candidate?uint64_t(*candidate):t.context.r1.u64;
-      if(!h.owner||!h.id||h.size<192||high>0x100000000ull||sp>UINT32_MAX||sp<uint64_t(h.address)+64||sp>high-128||(sp&15)||
+      // Only the direct SDK entry may start one past the usable stack.
+      // Every SP update still needs the ordinary caller headroom.
+      const bool at_base=t.rex_stack_&&!candidate&&sp==high;
+      if(!h.owner||!h.id||h.size<192||high>0x100000000ull||sp>UINT32_MAX||
+         sp<uint64_t(h.address)+64||(!at_base&&sp>high-128)||(sp&15)||
          t.context.r13.u64!=t.pcr.address||t.context.r2.u64!=0x82020000||t.context.msr!=PPCContext{}.msr||
          t.space_.scalar<uint64_t>(t.pcr.address+0x30,true)!=t.pcr.address||t.space_.scalar<uint32_t>(t.pcr.address,true)!=t.tls.address)
         {diagnostic::emit(diagnostic::Kind::abi_rejected,uint32_t(Fault::argument));
@@ -141,7 +172,7 @@ class GuestThread {
     explicit Execution(GuestThread& t,const StackContract* contract=nullptr):thread_(t),module_(t.module_),contract_(contract?*contract:t.whole_stack_contract()){
       std::lock_guard lock(t.mutex_);t.slots_.validate(t.slot_);
       if(t.active_)throw Error(Fault::argument,"guest startup/context already active");
-      if(t.closed_||t.allocations_.size()!=3)throw Error(Fault::ownership,"closed/incomplete context allocations");
+      if(t.closed_||t.allocations_.size()!=t.allocation_count())throw Error(Fault::ownership,"closed/incomplete context allocations");
       for(auto h:t.allocations_){pins_.emplace_back(t.space_,h);}
       validate_locked();
       t.active_=true;

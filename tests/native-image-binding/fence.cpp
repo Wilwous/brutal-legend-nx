@@ -37,7 +37,7 @@ enum class Trial {normal,word,order,width,shorter,legacy,stop,payload,update,wro
   thread,instance,lifetime,stack_owner,stack_bounds,stack_payload,lr_order,sp_order,
   foreign_word,missing_owner,swap_words,wrong_bytes,wrong_cr,wrong_xer,late_gpr,
   late_word,late_stack,late_lr,late_cr,late_xer,late_tls,tls_word,overlap,short_order,short_grants,
-  altered_receipt,late_payload};
+  altered_receipt,late_payload,rex_entry,shifted_entry,recommitted};
 void play(uint32_t body,Trial trial){
   using K=h::SiteKind;using E=h::ExactStep;using B=E::Base;
   h::Space space;h::ModuleLife module(7);h::Slots slots;auto token=slots.allocate();
@@ -70,11 +70,21 @@ void play(uint32_t body,Trial trial){
   {
     n::Image image(space,plan,source,id.plan);
     n::Binding binding(image,space,module,id,id,functions,bounds,route,functions,n::ImportPolicy::no_function_imports);
-    h::GuestThread guest(space,module,slots,token);
+    const bool rex=trial==Trial::rex_entry;
+    h::GuestThread guest(space,module,slots,token,7,{},nullptr,rex?std::optional<uint32_t>(65537):std::nullopt);
+    if(rex){
+      check(guest.stack.address==0x70010000&&guest.stack.size==131072&&
+            guest.context.r1.u64==0x70030000,"rounded main stack and direct SP");
+      for(auto guard:{0x70000000u,0x70030000u})
+        check(refuses([&]{space.read(guard,1);})&&refuses([&]{space.allocate(4096,guard);}),"reserved stack guard");
+    }
+    // Regenerate every grant and view after the substitution.
+    if(trial==Trial::shifted_entry)guest.context.r1.u64-=16;
+    if(trial==Trial::recommitted){space.decommit(guest.stack);space.commit(guest.stack);}
     auto& c=guest.context;auto sp=uint32_t(c.r1.u64);c.lr=end;
     c.r3.u64=body+(trial==Trial::wrong_register);
     c.r20.u64=0x100000002ull;c.r21.u64=3;c.r22.u64=4;c.r23.u64=5;
-    space.write(sp-128,std::array<std::byte,128>{});
+    if(!rex)space.write(sp-128,std::array<std::byte,128>{});
     auto save=[&](uint32_t pc,int delta,uint32_t width,uint64_t value){
       return E{pc,B::current_sp,delta,space.view(sp+delta,width,h::Access::write),value};
     };
@@ -97,6 +107,7 @@ void play(uint32_t body,Trial trial){
       {sub+12,sp-32,8,tid,0,5,guest.stack},{root+12,sp-48,4,tid,0,end,guest.stack},
       {root+16,sp-128,4,tid,0,sp,guest.stack},
       {root+48,dest,4,2,0,uint32_t(body+4),data},{root+52,dest+4,4,2,0,42,data}};
+    if(rex)for(unsigned i=0;i<6;++i)grants[i].before=i<4?0xbebebebebebebebeull:0xbebebebeu;
     const auto next=sp-128,link=root+12;
     h::PrefixState order[]={{root,sp,end},{root+4,sp,end},{root+8,sp,end},
       {sub,sp,link},{sub+4,sp,link},{sub+8,sp,link},{sub+12,sp,link},{sub+16,sp,link},
@@ -147,7 +158,7 @@ void play(uint32_t body,Trial trial){
       bound=true;binding.invoke(scope,root);
     }catch(const h::Error&){rejected=true;}
     catch(const h::Scope::Stopped& signal){stopped=signal.owner==&scope;}
-    const bool ok=trial==Trial::normal||trial==Trial::altered_receipt;
+    const bool ok=rex||trial==Trial::normal||trial==Trial::altered_receipt;
     const bool stack=ok||trial==Trial::late_payload;
     const bool late=trial>=Trial::late_gpr&&trial<=Trial::late_tls;
     check(bound==(stack||late||trial==Trial::stop)&&stopped==(trial==Trial::stop)&&rejected==(!ok&&!stopped),"prefix decision");
@@ -296,6 +307,18 @@ int main(){
   std::puts("PLAY-01 trials=11");
   for(int i=int(Trial::thread);i<=int(Trial::late_payload);++i)play(123,Trial(i));
   std::printf("PLAY-02 trials=%d\n",int(Trial::late_payload)-int(Trial::thread)+1);
+  for(auto trial:{Trial::rex_entry,Trial::shifted_entry,Trial::recommitted})play(123,trial);
+  {
+    h::Space isolated;h::ModuleLife owner(8);h::Slots pool;auto slot=pool.allocate();
+    auto occupied=isolated.allocate(4096,0x70020000);
+    auto before=h::Space::totals();
+    check(refuses([&]{h::GuestThread t(isolated,owner,pool,slot,7,{},nullptr,1);})&&
+          h::Space::totals()==before,"upper guard collision rollback");
+    isolated.release(occupied);
+    check(refuses([&]{h::GuestThread t(isolated,owner,pool,slot,7,{},nullptr,UINT32_MAX);}),"stack round overflow");
+    pool.release(slot);
+  }
+  std::puts("PLAY-03 trials=5");
   h::Space space;
   h::ModuleLife module(7);
   h::Slots slots;

@@ -168,6 +168,7 @@ class Binding {
   require(a.thread&&a.thread==g.identity&&a.module_instance==g.module_instance()&&
           a.lifetime==plan.lifetime&&same_handle(a.stack,g.stack)&&same_handle(a.pcr,g.pcr)&&
           same_handle(a.tls,g.tls),"prefix context owner");
+  g.validate_prefix_stack(s.entry_sp_);
   require(a.stack_low>=a.stack.address&&a.stack_low<a.stack_limit&&
           uint64_t(a.stack_limit)<=uint64_t(a.stack.address)+a.stack.size&&
           a.gpr[1]==s.entry_sp_&&a.stack_limit<=a.gpr[1],"prefix stack grant");
