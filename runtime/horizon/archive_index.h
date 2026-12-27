@@ -60,6 +60,25 @@ class ArchiveIndex {
   ArchiveIndex(const ArchiveIndex&)=delete;
   ArchiveIndex& operator=(const ArchiveIndex&)=delete;
   uint64_t size(uint32_t id)const{return entry(id).length;}
+  // Synchronous metadata only. Never return a partial prefix on failure.
+  template<size_t N> std::array<std::byte,N> prefix(uint32_t id){
+    static_assert(N>0&&N<=4096);
+    need(size(id)>=N,Fault::bounds,"archive short prefix");
+    std::array<std::byte,N> bytes{};
+    for(size_t pos=0;pos<N;){
+      auto r=begin_at(id,pos,N-pos);
+      while(!stream_.step(r.token).ready){}
+      auto h=stream_.take(r.token);
+      auto& space=stream_.space_;
+      try{
+        auto part=space.read(h.address+r.skip,r.count);
+        std::copy(part.begin(),part.end(),bytes.begin()+pos);
+      }catch(...){space.release(h);throw;}
+      space.release(h);
+      pos+=r.count;
+    }
+    return bytes;
+  }
   // Returns the complete verified chunk covering offset. The caller consumes
   // only [skip,skip+count) and releases the allocation before proceeding.
   // count may end at a chunk boundary; resume at offset+count.

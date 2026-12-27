@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Wilwous
 #include "runtime/horizon/ansi.h"
-#include "runtime/horizon/resource_stream.h"
+#include "runtime/horizon/dds_texture.h"
 #include "runtime/horizon/bink_stream.h"
 #include "fixture.h"
 #include <cstdio>
@@ -32,6 +32,28 @@ int main(int argc,char** argv){
     r::Service service("romfs:/resources",files);Space space(4096);
     r::Stream stream(service,space,4096);const std::array<uint8_t,1> data{};
     auto job=stream.begin_range({"demo:/probe.bin",1,h::native_image::digest(data)},{0,1,{},true});
+    while(!stream.step(job).ready){}
+    auto result=stream.take(job);space.release(result);service.shutdown();
+    return service.file_stats().open_files!=0;
+#else
+    return 2;
+#endif
+  }
+  if(argc==2&&std::string_view(argv[1])=="--dds-probe"){
+#ifdef __SWITCH__
+    namespace r=h::resources;
+    const std::array<r::Manifest,1> files{{{"probe.bin",136,std::nullopt,true}}};
+    r::Service service("romfs:/resources",files);Space space(4096);
+    r::Stream stream(service,space,4096);std::array<uint8_t,136> data{};
+    auto put=[&](size_t pos,uint32_t word){
+      for(unsigned i=0;i<4;++i)data[pos+i]=uint8_t(word>>(8*i));
+    };
+    put(0,0x20534444);put(4,124);put(8,0x81007);put(12,4);put(16,4);
+    put(20,8);put(76,32);put(80,4);put(84,0x31545844);put(108,0x1000);
+    r::ArchiveIndex archive(stream,{{1,"demo:/probe.bin",136}},
+        {{1,1,0,136,{{0,136,h::native_image::digest(data)}}}});
+    r::DdsTexture texture(archive,1);
+    auto job=texture.begin(0,0,8).token;
     while(!stream.step(job).ready){}
     auto result=stream.take(job);space.release(result);service.shutdown();
     return service.file_stats().open_files!=0;

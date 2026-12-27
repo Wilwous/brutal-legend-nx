@@ -589,3 +589,43 @@ continues to permit only the packaged ROMFS root on target. Target compilation a
 linking passed in CI run 51082069532 at 605ee6a. The AArch64 PIE had no
 unresolved strong symbols. Hardware verification still requires a full
 screen photograph and normal PLUS exit. No prior probe is rebuilt by the new marker.
+
+## T551–T580 resource metadata
+
+Read-only observations across 19 base headers (58,488 records) reproduced
+on two separate package headers (5,414 records). Both observed variants
+share these big-endian 32-bit relations, with offsets measured in bytes
+from the header file start. Field names below describe observations only.
+
+* Word at 60 plus 16 times the count at 32 equals the string base at 20.
+  The fourth word of every record shifted right 11 selects a nonempty
+  NUL-terminated string start relative to that base. References can repeat.
+* String base plus size at 28 rounded up to four equals the offset at 68.
+  Adding twice the record count reaches the offset at 76. Adding 16 times
+  the count at 80 then reaches exact header EOF. These are structural checks,
+  with no interpretation of the trailing tables.
+* Same-stem candidate payloads are multiples of 2048 bytes. The word at
+  52 is within 65535 bytes of their end, but rounding it to 64 KiB fails
+  on two base files and both additional packages. Treating record word
+  three as a raw byte offset falls outside the corresponding base candidate
+  50,823 times. Shifting it right three leaves 43 descending boundaries
+  including the final extent check. A candidate length from the low 23 bits
+  of word two shifted right one, followed by 2048-byte alignment, predicts
+  48,178 of 58,488 base boundaries and only 10 of 5,414 additional ones.
+  Neither a universal unit nor individual physical lengths are established.
+* Four-byte samples at up to 64 candidate starts per file yielded no DDS
+  signature. Two short compression-like markers among 1,145 samples do
+  not establish a codec. Sampling cannot exclude embedded textures.
+
+DFPF payload pairing, compression, title texture and geometry formats remain
+UNKNOWN. No observed field creates a trusted ArchiveIndex entry.
+
+The synthetic [DDS view](../../runtime/horizon/dds_texture.h) accepts only
+canonical little-endian legacy 2D DXT1 headers, dimensions 1–8192, tightly
+packed 4x4 blocks of eight bytes and exact total extent. It checks pitch-derived
+top size and mip count, rejecting DX10, arrays, volumes, cube maps and padding.
+The synchronous prefix authenticates each covering chunk before copying
+the requested header bytes. A mip read verifies one complete chunk at a time.
+Consume only the returned slice and release the allocation before resuming.
+Header success gives no guarantee for unread chunks. No decoding, GPU upload
+or title admission. The compatibility ELF includes a link-only DDS path.

@@ -60,6 +60,7 @@ EXACT = {
     'runtime/horizon/frame_timing.h',
     'runtime/horizon/resource_stream.h',
     'runtime/horizon/archive_index.h',
+    'runtime/horizon/dds_texture.h',
     'tests/filesystem-probe/Makefile',
     'tests/filesystem-probe/ci.sh',
     'tests/filesystem-probe/fixture.py',

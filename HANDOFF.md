@@ -1,5 +1,12 @@
 # Apple Silicon synthetic trace integrity
 
+**T551–T580 PARTIAL.** [Asset qualification](docs/research/title-compatibility-critical-path.md#t551t580-resource-metadata)
+confirms DFPF record and name boundaries across two observed variants.
+Payload mapping remains UNKNOWN. Synthetic 2D DDS/BC1 mip ranges pass
+Debug, Release and ASan/UBSan on host. Check the compatibility ELF job
+on the implementation commit for the target link. T550 HARDWARE PENDING.
+Original execution NO-GO.
+
 **T521–T550 PARTIAL.** Archive index and per-chunk delivery tested on host.
 Diagnostics now go to stderr and structured stdout passes CI.
 [Run 51082069532](https://github.com/Wilwous/brutal-legend-nx/actions/runs/51082069532)

@@ -1,5 +1,11 @@
 # Research roadmap — title readiness evidence
 
+**T551–T580 PARTIAL.** [Resource metadata](research/title-compatibility-critical-path.md#t551t580-resource-metadata)
+covers DFPF table boundaries and synthetic DDS/BC1 streaming. Next test
+the two offset variants separately against independent physical extents
+and known resource identities before admitting any payload descriptors.
+Title textures and geometry remain unknown. T550 hardware pending.
+
 **T491–T520 PARTIAL.** Explicit descriptor-backed verified ranges, bounded BIKi frame chunks; DFPF pairing unknown. See title compatibility critical path. Original execution NO-GO.
 
 **T461–T490 PARTIAL.** Verified-source range streaming and sticky failure. See title compatibility critical path. Archive pairing and private SP lowering remain unqualified. Original execution NO-GO.

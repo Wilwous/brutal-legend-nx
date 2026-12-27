@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (c) 2026 Wilwous
-#include "runtime/horizon/archive_index.h"
+#include "runtime/horizon/dds_texture.h"
 #include "runtime/horizon/ansi.h"
 #include "runtime/horizon/bink_stream.h"
 #include "tests/bink-metadata/fixture.h"
@@ -23,6 +23,87 @@ void zero(r::Stream&s,Space&space,r::Service&source){check(s.live()==0&&s.bytes(
 }
 int main(){try{
  Temp temp;std::vector<uint8_t> data(9001);for(size_t i=0;i<data.size();++i)data[i]=uint8_t(i*13+(i>>8));std::vector<uint8_t> small{4,9,16,25,36};
+ // Authored 9x5 BC1 with 4x2, 2x1 and 1x1 tail levels.
+ {
+  std::vector<uint8_t> image(200);
+  auto word=[&](size_t pos,uint32_t value){
+    for(unsigned i=0;i<4;++i)image[pos+i]=uint8_t(value>>(8*i));
+  };
+  word(0,0x20534444);word(4,124);word(8,0xa1007);word(12,5);word(16,9);
+  word(20,48);word(28,4);word(76,32);word(80,4);word(84,0x31545844);word(108,0x401008);
+  for(unsigned i=128;i<200;++i)image[i]=uint8_t(i);
+  auto exercise=[&](int corrupt,auto test){
+    using Index=r::ArchiveIndex;
+    Index::Entry entry{7,1,3,image.size(),{}};
+    uint32_t pos=0;
+    for(uint32_t limit:{17u,87u,139u,177u,uint32_t(image.size())}){
+      if(pos==image.size())break;
+      auto end=std::min(limit,uint32_t(image.size()));
+      auto hash=native_image::digest(std::span(image).subspan(pos,end-pos));
+      entry.chunks.push_back({pos,end-pos,hash});pos=end;
+    }
+    std::vector<uint8_t> file{1,2,3};file.insert(file.end(),image.begin(),image.end());
+    if(corrupt>=0)file.at(3+corrupt)^=1;
+    put(temp.path/"map.dds",file);
+    const std::array<r::Manifest,1> files{{{"map.dds",file.size(),std::nullopt,true}}};
+    r::Service service(temp.path.string(),files);
+    Space memory(65536);r::Stream stream(service,memory);
+    Index archive(stream,{{1,"demo:/map.dds",file.size()}},{entry});
+    test(archive,stream,memory);
+    zero(stream,memory,service);service.shutdown();check(!service.file_stats().open_files);
+  };
+  exercise(-1,[&](auto& archive,auto& stream,auto& memory){
+    r::DdsTexture tex(archive,7);
+    check(tex.count()==4&&tex.level(0).row_bytes==24&&tex.level(0).bytes==48);
+    check(tex.level(1).width==4&&tex.level(1).height==2&&tex.level(1).offset==176);
+    check(tex.level(2).offset==184&&tex.level(3).offset==192&&tex.level(3).bytes==8);
+    no([&]{tex.level(4);},Fault::bounds);
+    no([&]{tex.begin(0,47,2);},Fault::bounds);
+    no([&]{tex.begin(0,0,0);},Fault::bounds);
+    no([&]{tex.begin(1,UINT32_MAX,1);},Fault::bounds);
+    uint32_t expected=128;
+    for(unsigned i=0;i<4;++i){
+      auto size=tex.level(i).bytes;
+      for(uint32_t pos=0;pos<size;){
+        auto part=tex.begin(i,pos,size-pos);
+        while(!stream.step(part.token,7).ready){}
+        auto h=stream.take(part.token);
+        for(unsigned j=0;j<part.count;++j){
+          check(memory.template load<uint8_t>(h.address+part.skip+j)==expected++);++compared;
+        }
+        memory.release(h);pos+=part.count;
+      }
+    }
+    check(expected==200);
+    auto pending=tex.begin(3,0,8);stream.step(pending.token,1);stream.cancel(pending.token);
+  });
+  auto invalid=[&](Fault fault,int corrupt=-1){
+    exercise(corrupt,[&](auto& archive,auto&,auto&){
+      no([&]{r::DdsTexture texture(archive,7);},fault);
+    });
+  };
+  invalid(Fault::argument,80);
+  exercise(190,[&](auto& archive,auto& stream,auto&){
+    r::DdsTexture texture(archive,7);
+    auto part=texture.begin(3,0,8);
+    no([&]{while(!stream.step(part.token).ready){}},Fault::argument);
+  });
+  auto change=[&](unsigned at,uint32_t value,Fault fault){
+    auto saved=image;word(at,value);invalid(fault);image=saved;
+  };
+  for(auto at:{0,4,8,76,108})change(at,0,Fault::argument);
+  for(auto at:{24,32,80,84,88,112,124})change(at,1,Fault::unsupported);
+  for(auto at:{12,16,20,28})change(at,0,Fault::bounds);
+  change(16,UINT32_MAX,Fault::bounds);change(28,5,Fault::bounds);
+  image.push_back(0);invalid(Fault::bounds);
+  image.resize(199);invalid(Fault::bounds);
+  image.resize(136);word(8,0x81007);word(108,0x1000);word(28,0);
+  word(12,1);word(16,1);word(20,8);
+  exercise(-1,[&](auto& archive,auto&,auto&){
+    r::DdsTexture tex(archive,7);check(tex.count()==1&&tex.level(0).bytes==8);
+  });
+  image.resize(127);invalid(Fault::bounds);
+ }
  // Carry independently checked manifest identities through actual stream transfer.
  {
   auto file=original_bink::make();

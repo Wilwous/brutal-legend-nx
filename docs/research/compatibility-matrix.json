@@ -893,5 +893,13 @@
   "t431_t460": {"versioned_sp": "PARTIAL", "header_slice": "VERIFIED_HOST", "entry": "BLOCKED"},
   "t461_t490": {"verified_snapshot_ranges": "VERIFIED_HOST", "failed_stream_resume": "REFUSED_HOST", "dfpf_index": "UNKNOWN", "large_file_io": "UNKNOWN", "private_sp_binding": "BLOCKED", "entry": "BLOCKED"},
   "t491_t520": {"file_range_io": "VERIFIED_HOST", "biki_chunk": "VERIFIED_HOST", "dfpf_index": "UNKNOWN", "target_file_io": "UNKNOWN", "entry": "BLOCKED"},
-  "t521_t550": {"archive_index": "VERIFIED_HOST", "chunk_delivery": "VERIFIED_HOST", "dfpf_index": "UNKNOWN", "target_compile": "VERIFIED_CI", "target_link": "VERIFIED_CI", "hardware": "PENDING", "entry": "BLOCKED"}
+  "t521_t550": {"archive_index": "VERIFIED_HOST", "chunk_delivery": "VERIFIED_HOST", "dfpf_index": "UNKNOWN", "target_compile": "VERIFIED_CI", "target_link": "VERIFIED_CI", "hardware": "PENDING", "entry": "BLOCKED"},
+  "t551_t580": {
+    "dfpf_record_and_name_bounds": "OBSERVED",
+    "dfpf_index": "UNKNOWN",
+    "dds_bc1_2d_synthetic": "VERIFIED_HOST",
+    "title_texture": "UNKNOWN",
+    "title_geometry": "UNKNOWN",
+    "entry": "BLOCKED"
+  }
 }
