@@ -26,7 +26,7 @@ struct PrefixAuthority {
   std::array<uint64_t,32> gpr;
   std::array<uint32_t,8> cr;
   std::array<uint8_t,3> xer;
-  std::array<std::byte,GuestThread::static_tls_size+64*4> tls_bytes;
+  std::vector<std::byte> tls_bytes;
   std::span<const PrefixState> order;
   std::span<const Write> writes;
 };
@@ -56,6 +56,14 @@ class Binding {
   require(image_.admitted()&&&image_.space_==&space_,"closed/foreign image");
   for(auto& view:image_.initialized_)space_.validate_readable(view);
  }
+ void check_layout(GuestThread& guest)const{
+  const auto& p=image_.plan();
+  require(guest.tls_extent_==p.tls_total_size,"thread TLS layout");
+  if(guest.template_view_){
+   require(guest.template_pin_.has_value(),"retired module thread");
+   space_.validate_readable(*guest.template_view_);
+  }else require(p.tls_total_size==GuestThread::static_tls_size,"missing module TLS source");
+ }
  public:
  Binding(Image&i,Space&s,ModuleLife&m,CodeIdentity actual,const CodeIdentity&trusted,std::span<const Function>functions,std::span<const Boundary>bounds,const ControlPlan&control,std::span<const Function>trusted_functions,ImportPolicy imports=ImportPolicy::compare_leaf):image_(i),space_(s),module_(m){
   validate_image();
@@ -75,11 +83,30 @@ class Binding {
   require(p.imports==(imports==ImportPolicy::compare_leaf?std::vector<Import>{{0x11b,1}}:std::vector<Import>{}),"selected native import manifest");
   map_=std::make_shared<const Map>(functions,control);
  }
+ // The thread retains the exact image mapping through TLS teardown.
+ std::unique_ptr<GuestThread> prepare_thread(Slots& slots,Slots::Token token,uint32_t stack_size){
+  validate_image();
+  const auto& p=image_.plan();
+  require(p.tls_file_size==28&&p.tls_total_size==28,"module entry TLS profile");
+  for(auto h:image_.handles()){
+   if(p.tls_address<h.address||uint64_t(p.tls_address)+p.tls_file_size>uint64_t(h.address)+h.size)continue;
+   Space::Lease pin(space_,h);
+   validate_image();
+   auto view=space_.view(p.tls_address,p.tls_file_size,Access::read);
+   auto bytes=space_.read(view);
+   auto thread=std::make_unique<GuestThread>(space_,module_,slots,token,0,bytes,diagnostic::current_trace(),stack_size,p.tls_total_size);
+   thread->template_pin_.emplace(std::move(pin));
+   thread->template_view_=view;
+   return thread;
+  }
+  throw Error(Fault::ownership,"module TLS source");
+ }
  // Only the trusted host assembling a fixture can select supplemental
  // allocations. No late additions once the dispatch map is installed.
  void lend(Scope& scope,std::span<const Space::Handle> supplemental={}){
   require(scope.belongs_to(module_,space_)&&!scope.image_guard_&&!scope.calls&&scope.plan_,
           "foreign or already used native scope");
+  check_layout(scope.guest_);
   // Constructor loans are the guest stack, PCR and TLS. No foreign window
   // may ride along when this scope becomes an image-bound dispatcher.
   require(scope.loans_.size()==3 && scope.pins_.size()==3,"unexpected pre-bound loan");
@@ -119,6 +146,7 @@ class Binding {
  void startup(GuestThread&guest){
   validate_image();
   require(guest.belongs_to(module_)&&&guest.space()==&space_,"startup module/space");
+  check_layout(guest);
   auto bytes=image_.plan().tls_file_size;
   if(bytes)guest.validate_static_tls(space_.read(image_.plan().tls_address,bytes));
   else guest.validate_static_tls({});
@@ -169,12 +197,14 @@ class Binding {
           a.lifetime==plan.lifetime&&same_handle(a.stack,g.stack)&&same_handle(a.pcr,g.pcr)&&
           same_handle(a.tls,g.tls),"prefix context owner");
   g.validate_prefix_stack(s.entry_sp_);
+  require(a.tls_bytes.size()==a.tls.size,"prefix TLS receipt extent");
   require(a.stack_low>=a.stack.address&&a.stack_low<a.stack_limit&&
           uint64_t(a.stack_limit)<=uint64_t(a.stack.address)+a.stack.size&&
           a.gpr[1]==s.entry_sp_&&a.stack_limit<=a.gpr[1],"prefix stack grant");
   // Validate the supplied before-state for each *dynamic* site, including
   // helper entry, return to the caller, and the post-backchain SP version.
-  uint32_t sp=s.entry_sp_,lr=map_->control.exit;
+  // Direct SDK dispatch leaves LR zero. The control exit still fences the route.
+  uint32_t sp=s.entry_sp_,lr=g.template_view_?0:map_->control.exit;
   size_t writes=0,updates=0;
   for(size_t i=0;i<s.route_.size();++i){
    const auto& e=s.route_[i];

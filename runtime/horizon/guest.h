@@ -26,9 +26,12 @@ class Slots {
   };
 };
 // SDK-observed X_KPCR subset: size 0x2d8, TLS pointer +0, self pointer +0x30.
-// Static TLS: 32 bytes followed by 64 four-byte dynamic slots. No KTHREAD/APC,
+// Static TLS: 28 or 32 bytes followed by 64 four-byte dynamic slots. No KTHREAD/APC,
 // host_stash, PRCB scheduling, fibers or arbitrary Xbox TLS exports are provided.
 class GuestThread {
+  friend class native_image::Binding;
+  std::optional<Space::Lease> template_pin_;
+  std::optional<Space::View> template_view_;
   Space& space_;ModuleLife& module_;Slots& slots_;Slots::Token slot_;
   diagnostic::Trace* trace_{};
   std::unique_ptr<ModuleLife::Lease> module_lease_;std::unique_ptr<Slots::Pin> slot_lease_;
@@ -36,6 +39,7 @@ class GuestThread {
   std::optional<Space::View> initialized_pcr_,initialized_tls_,initialized_stack_;
   uint32_t initial_sp_{};
   const bool rex_stack_;
+  const uint32_t tls_extent_;
   size_t allocation_count()const{return rex_stack_?5:3;}
   bool closed_{},active_{},native_pending_{};
   std::mutex mutex_;
@@ -47,12 +51,14 @@ class GuestThread {
   static constexpr uint32_t static_tls_size=32;
   GuestThread(Space& space,ModuleLife& module,Slots& slots,Slots::Token slot,uint32_t seed=7,
               std::span<const std::byte> initial={},diagnostic::Trace* trace=diagnostic::current_trace(),
-              std::optional<uint32_t> rex_module_stack=std::nullopt):space_(space),module_(module),slots_(slots),slot_(slot),trace_(trace),module_lease_(std::make_unique<ModuleLife::Lease>(module)),slot_lease_(std::make_unique<Slots::Pin>(slots,slot)),rex_stack_(rex_module_stack.has_value()){
+              std::optional<uint32_t> rex_module_stack=std::nullopt,uint32_t tls_extent=static_tls_size):space_(space),module_(module),slots_(slots),slot_(slot),trace_(trace),module_lease_(std::make_unique<ModuleLife::Lease>(module)),slot_lease_(std::make_unique<Slots::Pin>(slots,slot)),rex_stack_(rex_module_stack.has_value()),tls_extent_(tls_extent){
+    if(tls_extent_!=static_tls_size&&!(rex_stack_&&tls_extent_==28&&initial.size()==28))
+      throw Error(Fault::argument,"unsupported static TLS layout");
     static_assert(std::is_trivially_copyable_v<PPCContext>);
     // Aggregate initialization does not guarantee all bytes of every union.
     // Zero the complete representation, then restore the verified SDK MSR default.
     std::memset(static_cast<void*>(&context),0,sizeof(context));context.msr=PPCContext{}.msr;
-    allocations_.reserve(allocation_count());slots_.validate(slot_);if(slot_.index!=0)throw Error(Fault::unsupported,"selected generated TLS fixture requires slot zero");if(initial.size()>static_tls_size)throw Error(Fault::argument,"TLS template extent");
+    allocations_.reserve(allocation_count());slots_.validate(slot_);if(slot_.index!=0)throw Error(Fault::unsupported,"selected generated TLS fixture requires slot zero");if(initial.size()>tls_extent_)throw Error(Fault::argument,"TLS template extent");
     try{
       // ReXGlue XThread::AllocateStack searches above earlier worker stacks.
       constexpr uint32_t page=64*1024;
@@ -64,7 +70,7 @@ class GuestThread {
       }else stack=space_.allocate(16*1024);
       allocations_.push_back(stack);
       pcr=space_.allocate(0x2d8);allocations_.push_back(pcr);
-      tls=space_.allocate(static_tls_size+64*4);allocations_.push_back(tls);
+      tls=space_.allocate(tls_extent_+64*4);allocations_.push_back(tls);
       if(rex_stack_){
         allocations_.push_back(space_.reserve(page,base));
         allocations_.push_back(space_.reserve(page,stack.address+stack.size));
@@ -73,12 +79,16 @@ class GuestThread {
       initialized_stack_.emplace(space_.view(stack.address,stack.size,Access::write));
       if(!initial.empty())space_.write(tls.address,initial);
       space_.store<uint32_t>(pcr.address,tls.address);space_.store<uint64_t>(pcr.address+0x30,pcr.address);
-      space_.store<uint32_t>(tls.address+static_tls_size+slot_.index*4,seed);
+      if(rex_stack_){
+        space_.store<uint32_t>(pcr.address+0x70,stack.address+stack.size);
+        space_.store<uint32_t>(pcr.address+0x74,stack.address);
+      }
+      space_.store<uint32_t>(tls.address+tls_extent_+slot_.index*4,seed);
       initialized_pcr_.emplace(space_.view(pcr.address,pcr.size,Access::read));
       initialized_tls_.emplace(space_.view(tls.address,tls.size,Access::read));
       diagnostic::emit_for(trace_,diagnostic::Kind::thread_create,module_.instance,identity);
       initial_sp_=(stack.address+stack.size-(rex_stack_?0:256))&~15u;
-      context.r1.u64=initial_sp_;context.r2.u64=0x82020000;context.r13.u64=pcr.address;
+      context.r1.u64=initial_sp_;context.r2.u64=rex_stack_?0:0x82020000;context.r13.u64=pcr.address;
     }catch(...){for(auto h:allocations_)space_.release(h);throw;}
   }
   GuestThread(const GuestThread&)=delete;
@@ -98,7 +108,7 @@ class GuestThread {
   void validate_static_tls(std::span<const std::byte> expected){
     std::lock_guard lock(mutex_);auto h=checked_tls();Space::Lease pin(space_,h);
     space_.validate_readable(initialized_tls_.value());
-    if(expected.size()>static_tls_size)throw Error(Fault::bounds,"TLS template extent");
+    if(expected.size()>tls_extent_)throw Error(Fault::bounds,"TLS template extent");
     if(expected.empty())return;
     auto bytes=space_.read(h.address,uint32_t(expected.size()));
     if(!std::equal(bytes.begin(),bytes.end(),expected.begin()))
@@ -107,12 +117,12 @@ class GuestThread {
   void set_tls(uint32_t value){
     std::lock_guard lock(mutex_);auto h=checked_tls();Space::Lease pin(space_,h);
     space_.validate_readable(initialized_tls_.value());
-    space_.store<uint32_t>(h.address+static_tls_size+slot_.index*4,value);
+    space_.store<uint32_t>(h.address+tls_extent_+slot_.index*4,value);
   }
   uint32_t get_tls(){
     std::lock_guard lock(mutex_);auto h=checked_tls();Space::Lease pin(space_,h);
     space_.validate_readable(initialized_tls_.value());
-    return space_.load<uint32_t>(h.address+static_tls_size+slot_.index*4);
+    return space_.load<uint32_t>(h.address+tls_extent_+slot_.index*4);
   }
  private:
   static bool same(Space::Handle a,Space::Handle b){return a.owner==b.owner&&a.id==b.id&&a.address==b.address&&a.size==b.size;}
@@ -152,12 +162,15 @@ class GuestThread {
       t.space_.validate_readable(t.initialized_pcr_.value());
       t.space_.validate_readable(t.initialized_tls_.value());
       const auto h=t.allocations_[0];const uint64_t high=uint64_t(h.address)+h.size,sp=candidate?uint64_t(*candidate):t.context.r1.u64;
+      if(t.rex_stack_&&(t.space_.scalar<uint32_t>(t.pcr.address+0x70,true)!=high||
+                        t.space_.scalar<uint32_t>(t.pcr.address+0x74,true)!=h.address))
+        throw Error(Fault::ownership,"PCR stack links");
       // Only the direct SDK entry may start one past the usable stack.
       // Every SP update still needs the ordinary caller headroom.
       const bool at_base=t.rex_stack_&&!candidate&&sp==high;
       if(!h.owner||!h.id||h.size<192||high>0x100000000ull||sp>UINT32_MAX||
          sp<uint64_t(h.address)+64||(!at_base&&sp>high-128)||(sp&15)||
-         t.context.r13.u64!=t.pcr.address||t.context.r2.u64!=0x82020000||t.context.msr!=PPCContext{}.msr||
+         t.context.r13.u64!=t.pcr.address||t.context.r2.u64!=(t.rex_stack_?0:0x82020000)||t.context.msr!=PPCContext{}.msr||
          t.space_.scalar<uint64_t>(t.pcr.address+0x30,true)!=t.pcr.address||t.space_.scalar<uint32_t>(t.pcr.address,true)!=t.tls.address)
         {diagnostic::emit(diagnostic::Kind::abi_rejected,uint32_t(Fault::argument));
          throw Error(Fault::argument,"guest startup/context admission");}
@@ -196,7 +209,7 @@ class GuestThread {
     std::lock_guard lock(mutex_);if(closed_)return;
     if(active_||native_pending_)throw Error(Fault::ownership,"guest cleanup before native join or active call return");
     space_.release_survivors(allocations_);
-    allocations_.clear();slot_lease_.reset();module_lease_.reset();closed_=true;auto counts=Space::totals();diagnostic::emit(diagnostic::Kind::cleanup,uint32_t(counts.first),uint32_t(counts.second));
+    allocations_.clear();template_pin_.reset();slot_lease_.reset();module_lease_.reset();closed_=true;auto counts=Space::totals();diagnostic::emit(diagnostic::Kind::cleanup,uint32_t(counts.first),uint32_t(counts.second));
   }
 };
 // Native ownership is kept until a successful join; a timeout returns failure

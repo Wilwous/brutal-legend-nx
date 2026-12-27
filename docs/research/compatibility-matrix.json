@@ -945,5 +945,14 @@
     "original_write_authority": "BLOCKED",
     "original_instructions_executed": 0,
     "entry": "BLOCKED"
+  },
+  "play_04": {
+    "module_thread_preparation": "VERIFIED_HOST_SYNTHETIC",
+    "direct_dispatch_observation": "SDK_AUTHORED_MODULE",
+    "title_pre_dispatch": "UNKNOWN",
+    "original_owners_proven": 0,
+    "original_write_authority": "BLOCKED",
+    "original_instructions_executed": 0,
+    "entry": "BLOCKED"
   }
 }

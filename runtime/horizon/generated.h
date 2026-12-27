@@ -94,8 +94,10 @@ class Scope {
     diagnostic::PhaseBinding execution_phase{5};
     if(f.finite_fpr&&(!std::isfinite(guest_.context.f1.f64)||!std::isfinite(guest_.context.f2.f64)))throw Error(Fault::unsupported,"unadmitted nonfinite FPR arguments");
     if(!plan_){if(indirect)guest_.context.last_indirect_target=f.address;++calls;diagnostic::emit(diagnostic::Kind::function_enter,f.address);f.implementation(guest_.context,nullptr);return;}
+    // A terminal-store root saves its qualified incoming LR without returning.
     uint32_t expected=plan_->exit;
     if(active_.empty()){
+      if(terminal_store_){demand(!prefix_order_.empty());expected=uint32_t(prefix_order_.front().lr);}
       if(pending_||std::find(plan_->roots.begin(),plan_->roots.end(),f.address)==plan_->roots.end())throw Error(Fault::unsupported,"unadmitted root");
     }else{
       const Site* site=std::exchange(pending_,nullptr);

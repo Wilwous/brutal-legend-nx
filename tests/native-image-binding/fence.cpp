@@ -37,12 +37,15 @@ enum class Trial {normal,word,order,width,shorter,legacy,stop,payload,update,wro
   thread,instance,lifetime,stack_owner,stack_bounds,stack_payload,lr_order,sp_order,
   foreign_word,missing_owner,swap_words,wrong_bytes,wrong_cr,wrong_xer,late_gpr,
   late_word,late_stack,late_lr,late_cr,late_xer,late_tls,tls_word,overlap,short_order,short_grants,
-  altered_receipt,late_payload,rex_entry,shifted_entry,recommitted};
+  altered_receipt,late_payload,rex_entry,shifted_entry,recommitted,module_entry,pcr_drift,template_drift,exit_as_lr};
 void play(uint32_t body,Trial trial){
   using K=h::SiteKind;using E=h::ExactStep;using B=E::Base;
   h::Space space;h::ModuleLife module(7);h::Slots slots;auto token=slots.allocate();
   constexpr uint32_t root=0x94000000,sub=root+128,end=root+160,dest=root+4160;
-  std::array<uint8_t,148> source{};
+  const bool bound_tls=trial>=Trial::module_entry;
+  const bool rex=trial==Trial::rex_entry||bound_tls;
+  std::vector<uint8_t> source(bound_tls?176:148);
+  for(unsigned i=148;i<source.size();++i)source[i]=uint8_t(i);
   for(size_t i=0;i<play_words.size();++i)
     for(unsigned j=0;j<4;++j)source[(i<14?4*i:128+4*(i-14))+j]=uint8_t(play_words[i]>>(24-8*j));
   if(trial==Trial::word)source[7]^=1;
@@ -54,6 +57,10 @@ void play(uint32_t body,Trial trial){
   plan.source=plan.code=plan.sdk=plan.runtime=digest;
   plan.regions={{1,root,4096,0,148,3948,4096,n::Rights::read_execute,n::Init::file_then_authored_zero,true,true},
                 {2,root+4096,4096,0,0,4096,4096,n::Rights::read_write,n::Init::file_then_authored_zero,true,true}};
+  if(bound_tls){
+    plan.tls_file_size=plan.tls_total_size=28;
+    plan.regions[1].source_offset=148;plan.regions[1].file_size=28;plan.regions[1].zero_size-=28;
+  }
   h::Function functions[]={{root,Play::entry,"play",true},{sub,Play::helper,"save",true}};
   n::Boundary bounds[]={{root,56},{sub,20}};
   h::Site sites[]={{root,root,K::branch,0,0},{root+4,root,K::branch,0,0},
@@ -70,11 +77,21 @@ void play(uint32_t body,Trial trial){
   {
     n::Image image(space,plan,source,id.plan);
     n::Binding binding(image,space,module,id,id,functions,bounds,route,functions,n::ImportPolicy::no_function_imports);
-    const bool rex=trial==Trial::rex_entry;
-    // SetExecutableModule creates the deferred dispatch worker first.
-    std::optional<h::GuestThread> worker;
-    if(rex)worker.emplace(space,module,slots,token,7,std::span<const std::byte>{},nullptr,128*1024);
-    h::GuestThread guest(space,module,slots,token,7,{},nullptr,rex?std::optional<uint32_t>(65537):std::nullopt);
+    auto prepare=[&](uint32_t size){
+      if(bound_tls)return binding.prepare_thread(slots,token,size);
+      return std::make_unique<h::GuestThread>(space,module,slots,token,7,std::span<const std::byte>{},nullptr,
+                                             rex?std::optional<uint32_t>(size):std::nullopt);
+    };
+    auto worker=rex?prepare(128*1024):nullptr;
+    auto main_thread=prepare(65537);
+    auto& guest=*main_thread;
+    if(bound_tls){
+      binding.startup(guest);
+      check(guest.tls.size==284&&!guest.get_tls()&&guest.context.r2.u64==0&&guest.context.lr==0,"module seed");
+      worker->set_tls(11);
+      check(space.load<uint32_t>(worker->tls.address+28)==11&&!guest.get_tls(),"module TLS isolation");
+      check(refuses([&]{image.unload();}),"module lease before scope");
+    }
     if(rex){
       check(worker->identity!=guest.identity&&worker->stack.address==0x70010000&&
             worker->context.r1.u64==0x70030000&&guest.stack.address==0x70050000&&guest.stack.size==131072&&
@@ -85,7 +102,9 @@ void play(uint32_t body,Trial trial){
     // Regenerate every grant and view after the substitution.
     if(trial==Trial::shifted_entry)guest.context.r1.u64-=16;
     if(trial==Trial::recommitted){space.decommit(guest.stack);space.commit(guest.stack);}
-    auto& c=guest.context;auto sp=uint32_t(c.r1.u64);c.lr=end;
+    auto& c=guest.context;auto sp=uint32_t(c.r1.u64);
+    const auto incoming=bound_tls&&trial!=Trial::exit_as_lr?0u:end;
+    c.lr=incoming;
     c.r3.u64=body+(trial==Trial::wrong_register);
     c.r20.u64=0x100000002ull;c.r21.u64=3;c.r22.u64=4;c.r23.u64=5;
     if(!rex)space.write(sp-128,std::array<std::byte,128>{});
@@ -93,7 +112,7 @@ void play(uint32_t body,Trial trial){
       return E{pc,B::current_sp,delta,space.view(sp+delta,width,h::Access::write),value};
     };
     E steps[]={{root},{root+4},{root+8},save(sub,-8,8,0x100000002ull),save(sub+4,-16,8,3),
-      save(sub+8,-24,8,4),save(sub+12,-32,8,5),{sub+16},save(root+12,-48,4,end),
+      save(sub+8,-24,8,4),save(sub+12,-32,8,5),{sub+16},save(root+12,-48,4,incoming),
       save(root+16,-128,4,sp),{root+20},{root+24},{root+28},{root+32},{root+36},{root+40},{root+44},
       {root+48,B::fixed,dest,space.view(dest,4,h::Access::write),uint32_t(body+4)},
       {root+52,B::fixed,dest+4,space.view(dest+4,4,h::Access::write),42}};
@@ -108,20 +127,22 @@ void play(uint32_t body,Trial trial){
     auto data=image.handles()[1];
     W grants[]={{sub,sp-8,8,tid,0,0x100000002ull,guest.stack},
       {sub+4,sp-16,8,tid,0,3,guest.stack},{sub+8,sp-24,8,tid,0,4,guest.stack},
-      {sub+12,sp-32,8,tid,0,5,guest.stack},{root+12,sp-48,4,tid,0,end,guest.stack},
+      {sub+12,sp-32,8,tid,0,5,guest.stack},{root+12,sp-48,4,tid,0,incoming,guest.stack},
       {root+16,sp-128,4,tid,0,sp,guest.stack},
       {root+48,dest,4,2,0,uint32_t(body+4),data},{root+52,dest+4,4,2,0,42,data}};
     if(rex)for(unsigned i=0;i<6;++i)grants[i].before=i<4?0xbebebebebebebebeull:0xbebebebeu;
     const auto next=sp-128,link=root+12;
-    h::PrefixState order[]={{root,sp,end},{root+4,sp,end},{root+8,sp,end},
+    h::PrefixState order[]={{root,sp,incoming},{root+4,sp,incoming},{root+8,sp,incoming},
       {sub,sp,link},{sub+4,sp,link},{sub+8,sp,link},{sub+12,sp,link},{sub+16,sp,link},
       {root+12,sp,link},{root+16,sp,link},{root+20,next,link},{root+24,next,link},
       {root+28,next,link},{root+32,next,link},{root+36,next,link},{root+40,next,link},
       {root+44,next,link},{root+48,next,link},{root+52,next,link}};
     n::PrefixAuthority auth{tid,module.instance,1,guest.stack,guest.pcr,guest.tls,sp-128,sp,
                             {},{},{},{},order,grants};
-    auth.tls_bytes[h::GuestThread::static_tls_size+3]=std::byte{7};
-    auth.gpr[1]=sp;auth.gpr[2]=0x82020000;auth.gpr[3]=body;auth.gpr[13]=guest.pcr.address;
+    auth.tls_bytes.resize(guest.tls.size);
+    if(bound_tls)for(unsigned i=0;i<28;++i)auth.tls_bytes[i]=std::byte(148+i);
+    else auth.tls_bytes[h::GuestThread::static_tls_size+3]=std::byte{7};
+    auth.gpr[1]=sp;auth.gpr[2]=rex?0:0x82020000;auth.gpr[3]=body;auth.gpr[13]=guest.pcr.address;
     auth.gpr[20]=0x100000002ull;auth.gpr[21]=3;auth.gpr[22]=4;auth.gpr[23]=5;
     if(trial==Trial::thread)auth.thread++;
     if(trial==Trial::instance)auth.module_instance++;
@@ -151,6 +172,8 @@ void play(uint32_t body,Trial trial){
     try{
       if(trial==Trial::legacy)binding.lend_exact(scope,sp,steps);
       else binding.lend_prefix(scope,sp,std::span(steps).first(trial==Trial::shorter?18:19),Play{},auth);
+      if(trial==Trial::pcr_drift)space.store<uint32_t>(guest.pcr.address+0x74,worker->stack.address);
+      if(trial==Trial::template_drift)space.store<uint32_t>(plan.tls_address,0);
       if(trial==Trial::late_gpr)c.r20.u64++;
       if(trial==Trial::late_word)space.store<uint32_t>(dest+4,99);
       if(trial==Trial::late_stack)space.store<uint64_t>(sp-8,99);
@@ -162,25 +185,25 @@ void play(uint32_t body,Trial trial){
       bound=true;binding.invoke(scope,root);
     }catch(const h::Error&){rejected=true;}
     catch(const h::Scope::Stopped& signal){stopped=signal.owner==&scope;}
-    const bool ok=rex||trial==Trial::normal||trial==Trial::altered_receipt;
+    const bool ok=trial==Trial::rex_entry||trial==Trial::module_entry||trial==Trial::normal||trial==Trial::altered_receipt;
     const bool stack=ok||trial==Trial::late_payload;
-    const bool late=trial>=Trial::late_gpr&&trial<=Trial::late_tls;
+    const bool late=(trial>=Trial::late_gpr&&trial<=Trial::late_tls)||trial==Trial::pcr_drift||trial==Trial::template_drift;
     check(bound==(stack||late||trial==Trial::stop)&&stopped==(trial==Trial::stop)&&rejected==(!ok&&!stopped),"prefix decision");
     check(scope.route_complete()==ok&&scope.completed_steps()==(ok?19:stack?18:0),"prefix cutoff");
     check(scope.calls==(stack?2:0)&&scope.writes==(stack?7u+ok:0u)&&!scope.reads,"prefix operations");
     check(space.load<uint32_t>(dest)==(stack?body+4:0)&&space.load<uint32_t>(dest+4)==(ok?42:trial==Trial::late_word?99:0),"prefix output");
     check(!space.load<uint32_t>(dest-4)&&!space.load<uint32_t>(dest+8),"prefix neighbours");
-    check(c.r1.u64==(stack?sp-128:sp)&&c.lr==(stack?root+12:trial==Trial::late_lr?end+4:end),"prefix ABI");
+    check(c.r1.u64==(stack?sp-128:sp)&&c.lr==(stack?root+12:trial==Trial::late_lr?end+4:incoming),"prefix ABI");
     if(!stack){
       auto untouched=space.read(sp-128,128);
       if(trial==Trial::late_stack){check(untouched[127]==std::byte{99},"preserve drift");untouched[127]={};}
-      check(std::all_of(untouched.begin(),untouched.end(),[](auto b){return b==std::byte{};}),"no stack effect");
+      check(std::all_of(untouched.begin(),untouched.end(),[rex](auto b){return b==std::byte(rex?0xbe:0);}),"no stack effect");
     }
     if(stack){
       check(space.load<uint64_t>(sp-8)==0x100000002ull&&space.load<uint64_t>(sp-16)==3&&
             space.load<uint64_t>(sp-24)==4&&space.load<uint64_t>(sp-32)==5,"prefix saves");
-      check(space.load<uint32_t>(sp-48)==end&&space.load<uint32_t>(sp-128)==sp,"prefix backchain");
-      check(c.r7.u64==42&&c.r10.u64==end&&c.r11.u64==0xffffffff94001048ull,"prefix registers");
+      check(space.load<uint32_t>(sp-48)==incoming&&space.load<uint32_t>(sp-128)==sp,"prefix backchain");
+      check(c.r7.u64==42&&c.r10.u64==incoming&&c.r11.u64==0xffffffff94001048ull,"prefix registers");
     }
     check(refuses([&]{scope.invoke(root);}),"prefix single use");
   }
@@ -321,6 +344,8 @@ int main(){
     pool.release(slot);
   }
   std::puts("PLAY-03 trials=5");
+  for(auto trial:{Trial::module_entry,Trial::pcr_drift,Trial::template_drift,Trial::exit_as_lr})play(123,trial);
+  std::puts("PLAY-04 trials=4");
   h::Space space;
   h::ModuleLife module(7);
   h::Slots slots;

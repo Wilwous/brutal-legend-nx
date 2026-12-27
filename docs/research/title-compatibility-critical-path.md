@@ -836,3 +836,36 @@ zero of eight. Establish the module's actual preceding heap reservations,
 TLS layout and any pre-dispatch effects before transferring this result.
 The two image words still need live RW ownership, initial bytes, generation
 and observer ordering. No title admission or hardware result follows.
+
+## PLAY-04 module entry
+
+A host observation used the existing authored TLS fixture with a 28-byte
+template, 64 slots, the declared stack size and a host-only entry callback.
+In ReXGlue tool mode without optional audio or graphics workers,
+SetExecutableModule created the dispatch worker first. PrepareModuleLaunch
+returned the suspended main thread. Its stack matched the PLAY-03 worker
+layout. Direct dispatch reached the callback with r1 unchanged, r13 pointing
+to the PCR, zero r2, r3 and LR. A separate instrumented thread
+observed zero r28–r31 after delivery and an empty user APC queue around
+OnThreadExecute and DeliverAPCs.
+These observations share SDK semantics. Edge also processes notifications
+and APCs before dispatch, with different module callback behavior.
+
+[Binding::prepare_thread](../../runtime/horizon/native_image_binding.h)
+pins the admitted template mapping until thread cleanup. The guest TLS
+copy has 28 static bytes followed by 256 zeroed dynamic bytes. The older
+32-byte fixture remains available. The [thread](../../runtime/horizon/guest.h)
+checks both PCR stack bounds as well as TLS and self links. The direct
+terminal-store prefix validates a zero saved LR independently of the
+nonzero control exit. Helpers retain their matched return checks.
+The [fence](../../tests/native-image-binding/fence.cpp) uses a nonzero
+authored template to detect missing copies and slot overlap.
+
+Two saved title representations agree on both word preimages and the TLS
+template. Both words lie in one PE section marked RW. This establishes
+source contents only. The [observer gap](title-writer-observer-contract.md)
+remains. Capture the module identity and allocation sequence before resume,
+then sample the same stack, TLS, PCR and image generations at a host stop
+before the first PPC operation. Account for queued routines and observers
+through both writes. A callback snapshot alone cannot establish that window.
+No title plan was admitted and no original instruction executed.

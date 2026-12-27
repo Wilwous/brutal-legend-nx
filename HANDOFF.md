@@ -1,5 +1,12 @@
 # Apple Silicon synthetic trace integrity
 
+**PLAY-04 PARTIAL.** [Module entry](docs/research/title-compatibility-critical-path.md#play-04-module-entry)
+now supports a pinned 28-byte TLS template, PCR stack links and zero
+incoming LR on the bounded direct path. The SDK observation used an
+authored module. Next capture module-specific worker reservations, APC
+delivery and both image word preimages under one lifetime. Title execution
+NO-GO. T550 HARDWARE PENDING.
+
 **PLAY-03 PARTIAL.** [Entry stack replay](docs/research/title-compatibility-critical-path.md#play-03-entry-stack-replay)
 matched the SDK allocator and ThreadState after dispatch worker setup. Six
 stores fit. Next bind earlier subsystem allocations to the module and verify

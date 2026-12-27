@@ -46,7 +46,8 @@ inline void validate(const Plan&p,std::span<const uint8_t>source,const Digest&ex
   if(p.entry>=r.address&&uint64_t(p.entry)+4<=end&&r.rights==Rights::read_execute&&(p.entry%4)==0&&uint64_t(p.entry-r.address)+4<=r.file_size)entry=true;
   if(p.tls_address>=r.address&&uint64_t(p.tls_address)+p.tls_file_size<=uint64_t(r.address)+r.file_size&&r.rights!=Rights::read_execute)tls=true;
  }
- require(entry&&tls&&p.tls_file_size<=32&&p.tls_total_size==32&&p.tls_slots==64,"entry/TLS contract");
+ bool exact_tls=p.tls_total_size==28&&p.tls_file_size==28&&!(p.tls_address&3);
+ require(entry&&tls&&p.tls_file_size<=p.tls_total_size&&(p.tls_total_size==32||exact_tls)&&p.tls_slots==64,"entry/TLS contract");
  std::set<uint32_t>ordinals;for(auto i:p.imports){require(ordinals.insert(i.ordinal).second,"duplicate import");require((i.ordinal==0x11b&&i.signature==1)||(i.ordinal==0x12e&&i.signature==2)||(i.ordinal==0xee&&i.signature==3)||(i.ordinal==0x126&&i.signature==4),"unsupported import signature");}
 }
 struct State {bool declared{},reserved{},backed{},initialized{},explicit_zero{},committed{},accessible{},executable{},released{};};
