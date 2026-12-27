@@ -755,3 +755,40 @@ the card manually, launch Brutal NX T550 File Probe in hbmenu and capture
 the full revision and result screen. Expect four verified chunks, three
 refusals, no live handles, allocations or leases and PASS=1 FAIL=0.
 Confirm PLUS exits normally. ROMFS only. Hardware pending.
+
+## PLAY-02 entry authority
+
+The preserved normal graph, operand ledger and stack footprint agree on
+19 sites and eight ordered writes. They share static sources. Neither
+their agreement nor the earlier Edge synthetic observations establish
+a live title launch. See [stack provenance](title-stack-context.md)
+and [observer limits](title-writer-observer-contract.md).
+
+| Entry field | Evidence and scope | Title decision |
+|---|---|---|
+| PC | Image entry metadata and static successors | Entry address established, live transfer unknown |
+| LR | Incoming value saved before replacement, direct call determines helper link | Incoming LR unknown, helper link derived |
+| r1 | Six relative stores, 40 bytes in two spans within a 492-byte envelope | No live aligned SP, reservation, nonalias or lifetime proof |
+| GPR | Incoming r28–r31 supply saved values. The observed r8 identity reads do not supply a memory effect. | Actual values unknown. No substitution from the SDK fixture |
+| CR, XER, CTR, FPR | No required incoming value for the selected normal effects | Exception and later handoff state unknown |
+| TLS, PCR, r2, r13 | Template and slot metadata plus synthetic thread mechanics | Original provider, initialization and live ownership unknown |
+| Image writes | Two constant BE32 destinations, values and normal order derived | Initial bytes, generation, permitted observers and RW owner unproven |
+
+The helper saves precede the backchain update. The update stores the old
+SP before r1 changes. The fixed pair follows, then the cutoff. The relative
+stack spans cannot be placed against absolute image mappings without an
+independent SP. The nearest missing evidence is a single entry-thread record
+binding r1 to the owning live stack interval, permissions and generation.
+
+The [prefix binder](../../runtime/horizon/native_image_binding.h) now requires
+a trusted context and eight ordered grants alongside the exact steps.
+It checks thread, module instance, plan lifetime, allocation identity,
+stack bounds, disjoint writes, preimages, backchain and terminal image
+ownership outside static TLS. The root rechecks GPR, LR, CR, XER, TLS
+bytes and all eight preimages inside the Space window before dispatch.
+Each site compares PC, SP and LR before its effect. The original exact
+view, payload, return and final-store checks remain active. This validates
+a supplied sequence, without proving independent observer confinement.
+A mismatched input register now refuses before any save. A late computed
+payload mismatch still retains earlier writes in the isolated fixture.
+Discard that image. No rollback or title admission is implied.

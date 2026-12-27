@@ -926,5 +926,14 @@
     "word_ownership": "BLOCKED",
     "original_frame": "UNKNOWN",
     "entry": "BLOCKED"
+  },
+  "play_02": {
+    "prefix_authority": "VERIFIED_HOST_SYNTHETIC",
+    "entry_context": "PARTIAL",
+    "stack_owner": "BLOCKED",
+    "original_write_authority": "BLOCKED",
+    "independent_observer_order": "BLOCKED",
+    "original_instructions_executed": 0,
+    "entry": "BLOCKED"
   }
 }

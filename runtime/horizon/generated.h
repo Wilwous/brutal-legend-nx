@@ -21,6 +21,10 @@ struct ExactStep {
   uint32_t pc;Base base{Base::none};int64_t offset{};
   std::optional<Space::View> view{};uint64_t value{};bool update_sp{};
 };
+struct PrefixState {
+  uint32_t pc;uint64_t sp,lr;
+  bool operator==(const PrefixState&)const=default;
+};
 class Scope {
   friend class native_image::Binding;
   std::function<void(uint32_t)> image_guard_;
@@ -36,6 +40,8 @@ class Scope {
   uint32_t host_csr_{PPCFPSCRRegister::Platform::getcsr()};
   std::vector<ExactStep> route_;
   size_t cursor_{};bool aborted_{},finished_{};
+  std::function<void()> prefix_entry_;
+  std::vector<PrefixState> prefix_order_;
   uint32_t terminal_store_{},terminal_link_{};
   uint32_t entry_sp_{},expected_sp_{};
   bool exact()const{return !route_.empty();}
@@ -98,6 +104,8 @@ class Scope {
     }
     if(guest_.context.lr!=expected||returns_.size()>=32)throw Error(Fault::unsupported,"call LR/depth admission");
     Space::Window window(exact()&&active_.empty()?&guest_.space():nullptr);
+    // The Space window excludes unmediated changes after the last check.
+    if(prefix_entry_&&active_.empty())prefix_entry_();
     if(exact()&&!active_.empty())++cursor_;
     returns_.push_back(expected);active_.push_back(f.address);if(indirect)guest_.context.last_indirect_target=f.address;++calls;diagnostic::emit(f.name.starts_with("__imp__")?diagnostic::Kind::import_admitted:diagnostic::Kind::function_enter,f.address);
     try{f.implementation(guest_.context,nullptr);
@@ -175,6 +183,10 @@ class Scope {
   void point(uint32_t pc){
     Attempt attempt(*this);
     if(exact())demand(cursor_<route_.size()&&route_[cursor_].pc==pc);
+    if(terminal_store_){
+      auto& c=guest_.context;
+      demand(cursor_<prefix_order_.size()&&prefix_order_[cursor_]==PrefixState{pc,c.r1.u64,c.lr});
+    }
     if(!plan_){poll(pc);return;}
     if(pending_||active_.empty())throw Error(Fault::unsupported,"orphan or unconsumed site");
     for(const auto&site:plan_->sites)if(site.pc==pc){

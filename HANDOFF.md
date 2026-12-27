@@ -1,5 +1,10 @@
 # Apple Silicon synthetic trace integrity
 
+**PLAY-02 PARTIAL.** [Entry authority](docs/research/title-compatibility-critical-path.md#play-02-entry-authority)
+is mandatory for the synthetic static prefix. The immediate missing title
+evidence is an independent entry-thread record tying incoming r1 to a live
+stack mapping and its owner. No title execution. T550 HARDWARE PENDING.
+
 **PLAY-01 HOST VERIFIED, TITLE BLOCKED.** [First execution path](docs/research/title-compatibility-critical-path.md#play-01-first-execution-path)
 uses static lowering into the existing checked SDK context. The authored
 19-step route ends at a store without a fictional root return. Next bind

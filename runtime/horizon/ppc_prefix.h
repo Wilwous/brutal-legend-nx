@@ -33,6 +33,7 @@ struct PpcPrefix {
   }
   static constexpr uint32_t link=Base+4*(call+1);
  private:
+  friend class native_image::Binding;
   // PPCContext registers are not stored in architectural index order.
   static PPCRegister& reg(PPCContext& c,unsigned i){
     static constexpr PPCRegister PPCContext::* fields[]={

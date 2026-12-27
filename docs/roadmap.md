@@ -1,5 +1,10 @@
 # Research roadmap — title readiness evidence
 
+**PLAY-02 PARTIAL.** [Entry authority](research/title-compatibility-critical-path.md#play-02-entry-authority)
+checks the synthetic context, eight grants and ordered PC/SP/LR state.
+Next qualify a same-thread stack ownership record at entry. Preserve the
+separate data owner, observer and exception gates. Original execution NO-GO.
+
 **PLAY-01.** [Static entry path](research/title-compatibility-critical-path.md#play-01-first-execution-path)
 takes priority over broad asset work. Next require an independently sourced
 entry and write-ownership record for the bounded route. Keep title execution

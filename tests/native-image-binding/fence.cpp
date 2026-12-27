@@ -33,7 +33,11 @@ constexpr std::array<uint32_t,19> play_words{
   0xfa81fff8,0xfaa1fff0,0xfac1ffe8,0xfae1ffe0, // helper saves r20-r23
   0x4e800020};
 using Play=h::PpcPrefix<0x94000000,14,play_words>;
-enum class Trial {normal,word,order,width,shorter,legacy,stop,payload,update,wrong_register,overflow};
+enum class Trial {normal,word,order,width,shorter,legacy,stop,payload,update,wrong_register,overflow,
+  thread,instance,lifetime,stack_owner,stack_bounds,stack_payload,lr_order,sp_order,
+  foreign_word,missing_owner,swap_words,wrong_bytes,wrong_cr,wrong_xer,late_gpr,
+  late_word,late_stack,late_lr,late_cr,late_xer,late_tls,tls_word,overlap,short_order,short_grants,
+  altered_receipt,late_payload};
 void play(uint32_t body,Trial trial){
   using K=h::SiteKind;using E=h::ExactStep;using B=E::Base;
   h::Space space;h::ModuleLife module(7);h::Slots slots;auto token=slots.allocate();
@@ -81,26 +85,82 @@ void play(uint32_t body,Trial trial){
       {root+52,B::fixed,dest+4,space.view(dest+4,4,h::Access::write),42}};
     steps[9].update_sp=trial!=Trial::update;
     if(trial==Trial::order)std::swap(steps[3],steps[4]);
-    if(trial==Trial::payload)steps[18].value=43;
+    if(trial==Trial::payload||trial==Trial::late_payload)steps[18].value=43;
     if(trial==Trial::overflow)steps[18].offset=0x100000000ll;
+    // Independent fixture expectations, in dynamic order. No values are
+    // inferred from a trace of the function under test.
+    using W=n::PrefixAuthority::Write;
+    const auto tid=guest.identity;
+    auto data=image.handles()[1];
+    W grants[]={{sub,sp-8,8,tid,0,0x100000002ull,guest.stack},
+      {sub+4,sp-16,8,tid,0,3,guest.stack},{sub+8,sp-24,8,tid,0,4,guest.stack},
+      {sub+12,sp-32,8,tid,0,5,guest.stack},{root+12,sp-48,4,tid,0,end,guest.stack},
+      {root+16,sp-128,4,tid,0,sp,guest.stack},
+      {root+48,dest,4,2,0,uint32_t(body+4),data},{root+52,dest+4,4,2,0,42,data}};
+    const auto next=sp-128,link=root+12;
+    h::PrefixState order[]={{root,sp,end},{root+4,sp,end},{root+8,sp,end},
+      {sub,sp,link},{sub+4,sp,link},{sub+8,sp,link},{sub+12,sp,link},{sub+16,sp,link},
+      {root+12,sp,link},{root+16,sp,link},{root+20,next,link},{root+24,next,link},
+      {root+28,next,link},{root+32,next,link},{root+36,next,link},{root+40,next,link},
+      {root+44,next,link},{root+48,next,link},{root+52,next,link}};
+    n::PrefixAuthority auth{tid,module.instance,1,guest.stack,guest.pcr,guest.tls,sp-128,sp,
+                            {},{},{},{},order,grants};
+    auth.tls_bytes[h::GuestThread::static_tls_size+3]=std::byte{7};
+    auth.gpr[1]=sp;auth.gpr[2]=0x82020000;auth.gpr[3]=body;auth.gpr[13]=guest.pcr.address;
+    auth.gpr[20]=0x100000002ull;auth.gpr[21]=3;auth.gpr[22]=4;auth.gpr[23]=5;
+    if(trial==Trial::thread)auth.thread++;
+    if(trial==Trial::instance)auth.module_instance++;
+    if(trial==Trial::lifetime)auth.lifetime++;
+    if(trial==Trial::stack_owner)grants[2].owner++;
+    if(trial==Trial::stack_bounds)auth.stack_low++;
+    if(trial==Trial::stack_payload)grants[5].after=steps[9].value=sp+16;
+    if(trial==Trial::lr_order)order[3].lr=end;
+    if(trial==Trial::sp_order)order[9].sp=next;
+    if(trial==Trial::foreign_word)grants[6].allocation=guest.stack;
+    if(trial==Trial::missing_owner)grants[7].owner=0;
+    if(trial==Trial::swap_words)std::swap(grants[6],grants[7]);
+    if(trial==Trial::wrong_bytes)grants[0].before=1;
+    if(trial==Trial::wrong_cr)auth.cr[1]=1;
+    if(trial==Trial::wrong_xer)auth.xer[2]=1;
+    if(trial==Trial::short_order)auth.order=auth.order.first(18);
+    if(trial==Trial::short_grants)auth.writes=auth.writes.first(7);
+    if(trial==Trial::late_payload)grants[7].after=43;
+    if(trial==Trial::tls_word||trial==Trial::overlap){
+      auto bad=trial==Trial::tls_word?plan.tls_address:dest;
+      grants[7].address=bad;steps[18].offset=bad;steps[18].view=space.view(bad,4,h::Access::write);
+    }
     brutal::synthetic::CooperativeStop stop;
     if(trial==Trial::stop)stop.request();
     h::Scope scope(guest,functions,7,&stop,{},&route);
     bool bound=false,rejected=false,stopped=false;
     try{
       if(trial==Trial::legacy)binding.lend_exact(scope,sp,steps);
-      else binding.lend_prefix(scope,sp,std::span(steps).first(trial==Trial::shorter?18:19),Play{});
+      else binding.lend_prefix(scope,sp,std::span(steps).first(trial==Trial::shorter?18:19),Play{},auth);
+      if(trial==Trial::late_gpr)c.r20.u64++;
+      if(trial==Trial::late_word)space.store<uint32_t>(dest+4,99);
+      if(trial==Trial::late_stack)space.store<uint64_t>(sp-8,99);
+      if(trial==Trial::late_lr)c.lr+=4;
+      if(trial==Trial::late_cr)c.cr7.set_raw(1);
+      if(trial==Trial::late_xer)c.xer.ca=1;
+      if(trial==Trial::late_tls)space.store<uint32_t>(guest.tls.address+32,8);
+      if(trial==Trial::altered_receipt){auth.gpr.fill(1);order[3].lr=0;grants[7].before=1;}
       bound=true;binding.invoke(scope,root);
     }catch(const h::Error&){rejected=true;}
     catch(const h::Scope::Stopped& signal){stopped=signal.owner==&scope;}
-    const bool ok=trial==Trial::normal,first=ok||trial==Trial::payload;
-    const bool stack=first||trial==Trial::wrong_register;
-    check(bound==(stack||trial==Trial::stop)&&stopped==(trial==Trial::stop)&&rejected==(!ok&&!stopped),"prefix decision");
-    check(scope.route_complete()==ok&&scope.completed_steps()==(ok?19:first?18:stack?17:0),"prefix cutoff");
-    check(scope.calls==(stack?2:0)&&scope.writes==(stack?6u+first+ok:0u)&&!scope.reads,"prefix operations");
-    check(space.load<uint32_t>(dest)==(first?body+4:0)&&space.load<uint32_t>(dest+4)==(ok?42:0),"prefix output");
+    const bool ok=trial==Trial::normal||trial==Trial::altered_receipt;
+    const bool stack=ok||trial==Trial::late_payload;
+    const bool late=trial>=Trial::late_gpr&&trial<=Trial::late_tls;
+    check(bound==(stack||late||trial==Trial::stop)&&stopped==(trial==Trial::stop)&&rejected==(!ok&&!stopped),"prefix decision");
+    check(scope.route_complete()==ok&&scope.completed_steps()==(ok?19:stack?18:0),"prefix cutoff");
+    check(scope.calls==(stack?2:0)&&scope.writes==(stack?7u+ok:0u)&&!scope.reads,"prefix operations");
+    check(space.load<uint32_t>(dest)==(stack?body+4:0)&&space.load<uint32_t>(dest+4)==(ok?42:trial==Trial::late_word?99:0),"prefix output");
     check(!space.load<uint32_t>(dest-4)&&!space.load<uint32_t>(dest+8),"prefix neighbours");
-    check(c.r1.u64==(stack?sp-128:sp)&&c.lr==(stack?root+12:end),"prefix ABI");
+    check(c.r1.u64==(stack?sp-128:sp)&&c.lr==(stack?root+12:trial==Trial::late_lr?end+4:end),"prefix ABI");
+    if(!stack){
+      auto untouched=space.read(sp-128,128);
+      if(trial==Trial::late_stack){check(untouched[127]==std::byte{99},"preserve drift");untouched[127]={};}
+      check(std::all_of(untouched.begin(),untouched.end(),[](auto b){return b==std::byte{};}),"no stack effect");
+    }
     if(stack){
       check(space.load<uint64_t>(sp-8)==0x100000002ull&&space.load<uint64_t>(sp-16)==3&&
             space.load<uint64_t>(sp-24)==4&&space.load<uint64_t>(sp-32)==5,"prefix saves");
@@ -234,6 +294,8 @@ int main(){
                   Trial::stop,Trial::payload,Trial::update,Trial::wrong_register,Trial::overflow})
     play(123,trial);
   std::puts("PLAY-01 trials=11");
+  for(int i=int(Trial::thread);i<=int(Trial::late_payload);++i)play(123,Trial(i));
+  std::printf("PLAY-02 trials=%d\n",int(Trial::late_payload)-int(Trial::thread)+1);
   h::Space space;
   h::ModuleLife module(7);
   h::Slots slots;

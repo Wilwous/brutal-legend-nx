@@ -11,6 +11,25 @@ inline Digest contract_identity(std::span<const Boundary>bounds,const ControlPla
  std::vector<uint8_t>bytes;auto n=[&](uint64_t v){for(int i=7;i>=0;--i)bytes.push_back(uint8_t(v>>(8*i)));};
  n(bounds.size());for(auto b:bounds){n(b.pc);n(b.size);}n(control.sites.size());for(auto s:control.sites){n(s.pc);n(s.owner);n(uint32_t(s.kind));n(s.width);n(s.target);}n(control.roots.size());for(auto root:control.roots)n(root);n(control.exit);return digest(bytes);
 }
+// Independently supplied expectations for the isolated prefix only.
+// An image owner is a Plan region identity. Stack writes use the thread id.
+// No descriptor can turn a title image into an admitted synthetic plan.
+struct PrefixAuthority {
+  struct Write {
+    uint32_t pc,address,width;
+    uint64_t owner,before,after;
+    Space::Handle allocation;
+  };
+  uint64_t thread,module_instance,lifetime;
+  Space::Handle stack,pcr,tls;
+  uint32_t stack_low,stack_limit;
+  std::array<uint64_t,32> gpr;
+  std::array<uint32_t,8> cr;
+  std::array<uint8_t,3> xer;
+  std::array<std::byte,GuestThread::static_tls_size+64*4> tls_bytes;
+  std::span<const PrefixState> order;
+  std::span<const Write> writes;
+};
 class Binding {
  // The caller's spans may change or expire. Keep dispatch metadata alive
  // through the last scope loan, including its non-owning function names.
@@ -110,7 +129,7 @@ class Binding {
   bind_steps(s,sp,steps,0,0);
  }
  template<uint32_t Base,size_t Split,auto Words>
- void lend_prefix(Scope& s,uint32_t sp,std::span<const ExactStep> steps,PpcPrefix<Base,Split,Words>){
+ void lend_prefix(Scope& s,uint32_t sp,std::span<const ExactStep> steps,PpcPrefix<Base,Split,Words>,const PrefixAuthority& auth){
   using P=PpcPrefix<Base,Split,Words>;
   try{
    require(map_->functions.size()==2&&map_->sites.size()==P::count&&steps.size()==P::count&&
@@ -131,11 +150,91 @@ class Binding {
             site->target==(op==18?P::helper_pc:0),"prefix site");
     auto step=std::find_if(steps.begin(),steps.end(),[&](const ExactStep& e){return e.pc==pc;});
     require(step!=steps.end()&&step->update_sp==(op==37),"prefix update");
+    if(kind==SiteKind::write)
+     require((((Words[i]>>16)&31)==1)==(step->base==ExactStep::Base::current_sp),"prefix base");
    }
+   require(auth.order.size()==steps.size()&&auth.writes.size()==8,"prefix evidence extent");
    bind_steps(s,sp,steps,P::stop_pc,P::link);
+   qualify_prefix<P>(s,auth);
   }catch(...){s.aborted_=true;throw;}
  }
  private:
+ static bool same_handle(Space::Handle a,Space::Handle b){
+  return a.owner==b.owner&&a.id==b.id&&a.address==b.address&&a.size==b.size;
+ }
+ template<class P> void qualify_prefix(Scope& s,const PrefixAuthority& a){
+  auto& g=s.guest_;
+  auto& plan=image_.plan();
+  require(a.thread&&a.thread==g.identity&&a.module_instance==g.module_instance()&&
+          a.lifetime==plan.lifetime&&same_handle(a.stack,g.stack)&&same_handle(a.pcr,g.pcr)&&
+          same_handle(a.tls,g.tls),"prefix context owner");
+  require(a.stack_low>=a.stack.address&&a.stack_low<a.stack_limit&&
+          uint64_t(a.stack_limit)<=uint64_t(a.stack.address)+a.stack.size&&
+          a.gpr[1]==s.entry_sp_&&a.stack_limit<=a.gpr[1],"prefix stack grant");
+  // Validate the supplied before-state for each *dynamic* site, including
+  // helper entry, return to the caller, and the post-backchain SP version.
+  uint32_t sp=s.entry_sp_,lr=map_->control.exit;
+  size_t writes=0,updates=0;
+  for(size_t i=0;i<s.route_.size();++i){
+   const auto& e=s.route_[i];
+   require(a.order[i]==PrefixState{e.pc,sp,lr},"prefix order");
+   if(e.pc==P::link-4)lr=P::link;
+   if(!e.view)continue;
+   require(writes<a.writes.size(),"prefix missing write");
+   const auto& w=a.writes[writes];
+   auto ea=s.resolve(e,sp);
+   const uint64_t end=uint64_t(ea)+w.width;
+   require(w.owner&&w.pc==e.pc&&w.address==ea&&w.after==e.value&&
+           (w.width==4||w.width==8),"prefix write descriptor");
+   space_.validate_exact(*e.view,w.allocation,ea,w.width,Access::write);
+   for(size_t k=0;k<writes;++k){
+    auto& prev=a.writes[k];
+    require(end<=prev.address||uint64_t(prev.address)+prev.width<=ea,"prefix overlapping grants");
+   }
+   if(writes<6){
+    require(e.base==ExactStep::Base::current_sp&&w.owner==a.thread&&
+            same_handle(w.allocation,a.stack)&&ea>=a.stack_low&&end<=a.stack_limit,
+            "prefix stack ownership");
+    if(e.update_sp){
+     require(writes==5&&w.width==4&&w.after==sp&&ea<sp,"prefix backchain");
+     ++updates;sp=ea;
+    }
+   }else{
+    require(e.base==ExactStep::Base::fixed&&w.width==4&&i+(8-writes)==s.route_.size(),
+            "prefix terminal pair");
+    bool owned=false;
+    for(size_t j=0;j<plan.regions.size();++j){
+     auto& r=plan.regions[j];
+     if(r.rights==Rights::read_write&&r.owner==w.owner&&same_handle(w.allocation,image_.handles_[j]))
+      owned=true;
+    }
+    require(owned&&(end<=plan.tls_address||ea>=uint64_t(plan.tls_address)+plan.tls_total_size),
+            "prefix data owner or TLS overlap");
+   }
+   ++writes;
+  }
+  require(writes==8&&updates==1,"prefix write footprint");
+  s.prefix_order_.assign(a.order.begin(),a.order.end());
+  // Copy every expectation. Recheck inside the root execution window, before
+  // the first dispatch, so post-bind register or preimage drift is refused.
+  auto guard=[&g,&space=space_,regs=a.gpr,cr=a.cr,xer=a.xer,lr0=a.order.front().lr,
+              tls=a.tls,expected_tls=a.tls_bytes,grants=std::vector<PrefixAuthority::Write>(a.writes.begin(),a.writes.end())](bool locked){
+   auto& c=g.context;
+   for(unsigned i=0;i<32;++i)require(P::reg(c,i).u64==regs[i],"prefix GPR drift");
+   require(c.lr==lr0&&cr==std::array<uint32_t,8>{c.cr0.raw(),c.cr1.raw(),c.cr2.raw(),c.cr3.raw(),
+           c.cr4.raw(),c.cr5.raw(),c.cr6.raw(),c.cr7.raw()}&&
+           xer==std::array<uint8_t,3>{c.xer.so,c.xer.ov,c.xer.ca},"prefix status drift");
+   auto bytes=space.checked_read(tls.address,tls.size,locked);
+   require(std::equal(bytes.begin(),bytes.end(),expected_tls.begin(),expected_tls.end()),"prefix TLS drift");
+   for(const auto& w:grants){
+    auto initial=w.width==4?uint64_t(space.scalar<uint32_t>(w.address,locked)):
+                            space.scalar<uint64_t>(w.address,locked);
+    require(initial==w.before,"prefix initial bytes");
+   }
+  };
+  guard(false);
+  s.prefix_entry_=[guard=std::move(guard)]{guard(true);};
+ }
  void bind_steps(Scope& s,uint32_t sp,std::span<const ExactStep> steps,uint32_t terminal,uint32_t lr){
   require(Scope::current_==&s&&!s.aborted_&&!s.finished_,"inactive exact scope");
   // A refused opt-in must not silently leave the weaker legacy path usable.
